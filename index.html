@@ -52,6 +52,9 @@ input[type=text],input[type=password],input[type=search]{width:100%;padding:10px
 #bar{position:fixed;left:0;right:0;bottom:0;padding:10px max(16px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
   background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-top:1px solid var(--line)}
 #bar .in{max-width:880px;margin:0 auto;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+details.dl summary{cursor:pointer;color:var(--acc);font-weight:600}
+.dl .it{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.dl .it.sil .nm{text-decoration:line-through;opacity:.6}
 .msg{font-size:.9rem;color:var(--mute)}.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}
 </style>
 </head>
@@ -255,13 +258,34 @@ function link(p) {
 }
 var HOOK = /^https:\/\/(?:(?:canary|ptb)\.)?(?:discord|discordapp)\.com\/api\/webhooks\/\d+\/[\w-]+$/;
 var CATS = [["materials", "New materials & files"], ["edits", "Edits & removals"], ["assignments", "Assignments & deadlines"],
-  ["quizzes", "Quizzes"], ["posts", "Forum posts"]];
+  ["quizzes", "Quizzes"], ["posts", "Forum posts"], ["reminders", "Deadline reminders (1 week, 24 h, 1 h before)"]];
 var OWNER_CATS = [["grades", "Moodle grades"], ["sis", "SIS grades"]];
 function watchRow(p, i) {
   var cats = p.owner ? CATS.concat(OWNER_CATS) : accts()[p.id] ? CATS.concat([OWNER_CATS[0]]) : CATS, w = p.watch || {};
   return '<div><p class="mute">Gets alerts about:</p><div class="chips">' + cats.map(function (c) {
     return '<label class="sw"><input type="checkbox" data-w="' + i + ":" + c[0] + '"' + (w[c[0]] !== false ? " checked" : "") + "> " + c[1] + "</label>";
   }).join("") + "</div></div>";
+}
+/* deadlines per person (from what the bot last saw) with a silence switch each; silenced = no reminders for it */
+function deadlinesFor(p) {
+  var st = S.state || {}, a = accts()[p.id], snaps = a ? (a.courses || {}) : (st.courses || {}), info = st.course_info || {}, now = Date.now() / 1000, out = [];
+  (p.courses || []).forEach(function (cid) {
+    var sn = snaps[String(cid)]; if (!sn) return;
+    var code = (info[cid] || {}).code || ("course " + cid);
+    Object.keys(sn.assigns || {}).forEach(function (i) { var x = sn.assigns[i]; if (x.due > now) out.push({ key: cid + ":a:" + i, due: x.due, name: x.name, code: code, word: "Due" }); });
+    Object.keys(sn.quizzes || {}).forEach(function (i) { var x = sn.quizzes[i]; if (x.close > now) out.push({ key: cid + ":q:" + i, due: x.close, name: x.name, code: code, word: "Closes" }); });
+  });
+  return out.sort(function (x, y) { return x.due - y.due; });
+}
+function deadlineRows(p, i) {
+  var list = deadlinesFor(p), sil = p.silenced || {};
+  if (!list.length) return '<p class="mute">No upcoming deadlines for this person.</p>';
+  var n = list.filter(function (d) { return sil[d.key]; }).length;
+  return '<details class="dl"><summary>Deadlines (' + list.length + (n ? ", " + n + " silenced" : "") + ')</summary>' + list.map(function (d) {
+    return '<div class="it' + (sil[d.key] ? " sil" : "") + '"><label class="sw"><input type="checkbox" data-sil="' + i + ":" + d.key + '"' + (sil[d.key] ? " checked" : "") + '> 🔕</label>' +
+      '<span><span class="nm"><b>' + esc(d.code) + "</b> · " + esc(d.name) + '</span><br><span class="mute">' + d.word + " " +
+      new Date(d.due * 1000).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) + "</span></span></div>";
+  }).join("") + '<p class="mute">Tick 🔕 on anything already handed in: that person gets no reminders for it.</p></details>';
 }
 function renderPeople() {
   var chats = (S.state && S.state.chats) || {};
@@ -294,7 +318,7 @@ function renderPeople() {
     var kind = p.owner ? "You (owner)" : isD ? "Discord channel" : "Telegram";
     return '<div class="card"><div class="row between"><input type="text" data-name="' + i + '" value="' + esc(p.name) + '" style="max-width:280px">' +
       '<label class="sw"><input type="checkbox" data-act="' + i + '"' + (p.active !== false ? " checked" : "") + "> Active</label></div>" +
-      '<p class="mute">' + kind + " · follows " + n + " subject" + (n === 1 ? "" : "s") + "</p>" + watchRow(p, i) + extra + rm + "</div>";
+      '<p class="mute">' + kind + " · follows " + n + " subject" + (n === 1 ? "" : "s") + "</p>" + watchRow(p, i) + deadlineRows(p, i) + extra + rm + "</div>";
   }).join("");
 }
 
@@ -357,6 +381,12 @@ $("people").onchange = function (e) {
     pp.watch = pp.watch || {};
     if (t.checked) delete pp.watch[w[1]]; else pp.watch[w[1]] = false;
     dirty();
+  }
+  else if (t.dataset.sil !== undefined) {
+    var q = t.dataset.sil.split(":"), pe = people()[+q[0]], key = q.slice(1).join(":"), s2 = pe.silenced = pe.silenced || {};
+    if (t.checked) { var d = deadlinesFor(pe).filter(function (x) { return x.key === key; })[0]; s2[key] = d ? d.due : Math.round(Date.now() / 1000) + 86400; } else delete s2[key];
+    if (!Object.keys(s2).length) delete pe.silenced;
+    dirty(); t.closest(".it").classList.toggle("sil", t.checked);
   }
   else if (t.dataset.act !== undefined) { people()[+t.dataset.act].active = t.checked; dirty(); renderAll(); }
   else if (t.dataset.name !== undefined) { renderSubjects(); }

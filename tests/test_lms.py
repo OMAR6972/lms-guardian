@@ -934,3 +934,136 @@ def test_connected_friend_gets_their_own_moodle_marks(tmp_path):
     feed = vault.load(str(tmp_path / "feeds" / (feed_id("x" * 20) + ".enc")), "x" * 20)[0]
     assert feed["grades_on"] and feed["courses"]["3"]["grades"]["70"]["grade"] == "8.00"
     assert "1" not in {k for k, v in feed["courses"].items() if v.get("grades")}
+
+
+# ---------- deadline reminders (1 week / 24 h / 1 h), one message per deadline, silence per person ----------
+DAY = 86400
+
+
+def reminders(tg, chat=OWNER_CHAT):
+    return [t for c, t in tg.sent if c == str(chat) and ("Due within" in t or "Closes within" in t)]
+
+
+def cb(uid, chat, data, msg=9):
+    return {"update_id": uid, "callback_query": {"id": f"cb{uid}", "data": data, "message": {"chat": {"id": chat}, "message_id": msg}}}
+
+
+def two_deadlines(m, due):
+    m.assigns[1] = [{"id": 5, "cmid": 12, "name": "Assignment 1", "duedate": due, "allowsubmissionsfromdate": 0, "cutoffdate": 0, "intro": ""},
+                    {"id": 6, "cmid": 13, "name": "Assignment 2", "duedate": due + 3600, "allowsubmissionsfromdate": 0, "cutoffdate": 0, "intro": ""}]
+
+
+def test_reminders_one_message_per_deadline_per_window(tmp_path):
+    m, tg = FakeMoodle(), FakeTelegram()
+    due = NOW + 6 * DAY
+    two_deadlines(m, due)
+    run(tmp_path, m, tg)                                   # first run: both are within a week
+    r = reminders(tg)
+    assert len(r) == 2 and all(t.count("Assignment") == 1 for t in r)   # never two deadlines in one message
+    assert "within a week" in r[0] and "Open in Moodle" in r[0]
+    assert any("Silence this deadline" in b["text"] and b["callback_data"] == "s:1:a:5"
+               for c, mk in tg.markups for row in mk["inline_keyboard"] for b in row)
+    tg.sent.clear()
+    run(tmp_path, m, tg, now=NOW + 3600)                   # nothing new an hour later
+    assert reminders(tg) == []
+    run(tmp_path, m, tg, now=due - DAY + 60)               # 24 h window
+    assert len(reminders(tg)) == 1 and "within 24 hours" in reminders(tg)[0] and "Assignment 1" in reminders(tg)[0]
+    run(tmp_path, m, tg, now=due - DAY + 120)              # same window again: no repeat
+    assert len(reminders(tg)) == 1
+    run(tmp_path, m, tg, now=due + 3600 - DAY + 60)        # the second one reaches 24 h
+    assert len(reminders(tg)) == 2 and "Assignment 2" in reminders(tg)[1]
+    tg.sent.clear()
+    run(tmp_path, m, tg, now=due - 3600 + 60)              # 1 h window
+    r = reminders(tg)
+    assert len(r) == 1 and "within 1 hour" in r[0] and "Assignment 1" in r[0]
+    run(tmp_path, m, tg, now=due + 60)                     # the second deadline (an hour later) reaches its own 1 h window
+    assert len(reminders(tg)) == 2 and "Assignment 2" in reminders(tg)[1]
+    tg.sent.clear()
+    run(tmp_path, m, tg, now=due + 3600 + 60)              # both past: silence
+    assert reminders(tg) == []
+
+
+def test_late_deadline_gets_only_the_most_urgent_reminder_and_moved_deadline_restarts(tmp_path):
+    m, tg = FakeMoodle(), FakeTelegram()
+    m.assigns[1][0]["duedate"] = NOW + 1800                # appears 30 min before it is due
+    run(tmp_path, m, tg)
+    r = reminders(tg)
+    assert len(r) == 1 and "within 1 hour" in r[0]
+    tg.sent.clear()
+    m.assigns[1][0]["duedate"] = NOW + 5 * DAY             # teacher moves it: starts over from the week window
+    run(tmp_path, m, tg, now=NOW + 60)
+    assert len(reminders(tg)) == 1 and "within a week" in reminders(tg)[0]
+
+
+def test_silence_from_the_bot_is_per_person_and_reversible(tmp_path):
+    m, tg = FakeMoodle(), FakeTelegram()
+    run(tmp_path, m, tg)
+    c = cfg(tmp_path)
+    c["people"][0]["courses"] = [1, 2]
+    c["people"].append(friend([1]))
+    set_cfg(tmp_path, c)
+    tg.queue = [{"update_id": 1, "message": {"chat": {"id": 777}, "text": "/start abc123"}}]
+    run(tmp_path, m, tg)
+    due = NOW + 3 * DAY
+    m.assigns[1][0]["duedate"] = due
+    tg.sent.clear()
+    run(tmp_path, m, tg)
+    assert len(reminders(tg, OWNER_CHAT)) == 1 and len(reminders(tg, 777)) == 1   # each person gets their own
+    # the friend silences it; the owner is not affected
+    tg.queue = [cb(2, 777, "s:1:a:5")]
+    run(tmp_path, m, tg)
+    assert cfg(tmp_path)["people"][1]["silenced"] == {"1:a:5": due}
+    assert "silenced" not in cfg(tmp_path)["people"][0]
+    assert tg.edits[-1][0] == "777" and tg.edits[-1][2]["inline_keyboard"][0][0]["callback_data"] == "u:1:a:5"
+    assert tg.answers[-1][1] == "🔕 Silenced"
+    tg.sent.clear()
+    run(tmp_path, m, tg, now=due - DAY + 60)               # 24 h: owner reminded, friend not
+    assert len(reminders(tg, OWNER_CHAT)) == 1 and reminders(tg, 777) == []
+    # silencing twice is harmless; turning it back on does not blast, the next window reminds again
+    tg.queue += [cb(3, 777, "u:1:a:5")]
+    tg.sent.clear()
+    run(tmp_path, m, tg, now=due - DAY + 120)
+    assert "silenced" not in cfg(tmp_path)["people"][1] and reminders(tg, 777) == []
+    run(tmp_path, m, tg, now=due - 3600 + 60)
+    assert len(reminders(tg, 777)) == 1 and len(reminders(tg, OWNER_CHAT)) == 1
+
+
+def test_silence_ignores_strangers_and_bad_keys(tmp_path):
+    m, tg = FakeMoodle(), FakeTelegram()
+    m.assigns[1][0]["duedate"] = NOW + 3 * DAY
+    run(tmp_path, m, tg)
+    tg.queue = [cb(1, 999, "s:1:a:5"), cb(2, int(OWNER_CHAT), "s:../x"), cb(3, int(OWNER_CHAT), "s:1:a:999")]
+    run(tmp_path, m, tg)
+    assert "silenced" not in cfg(tmp_path)["people"][0]
+
+
+def test_silence_picker_lists_each_deadline_with_its_own_button(tmp_path):
+    m, tg = FakeMoodle(), FakeTelegram()
+    two_deadlines(m, NOW + 10 * DAY)
+    run(tmp_path, m, tg)
+    tg.queue = [{"update_id": 1, "message": {"chat": {"id": int(OWNER_CHAT)}, "text": "/silence"}}]
+    tg.markups.clear()
+    run(tmp_path, m, tg)
+    rows = tg.markups[-1][1]["inline_keyboard"]
+    assert len(rows) == 2 and rows[0][0]["callback_data"] == "d:1:a:5" and rows[1][0]["callback_data"] == "d:1:a:6"
+    assert all(r[0]["text"].startswith("🔔") for r in rows)
+    # tapping a button switches that deadline; two taps in one run count once
+    tg.queue += [cb(2, int(OWNER_CHAT), "d:1:a:5"), cb(3, int(OWNER_CHAT), "d:1:a:5")]
+    run(tmp_path, m, tg)
+    assert list(cfg(tmp_path)["people"][0]["silenced"]) == ["1:a:5"]
+    assert tg.edits[-1][2]["inline_keyboard"][0][0]["text"].startswith("🔕")
+    assert tg.edits[-1][2]["inline_keyboard"][1][0]["text"].startswith("🔔")
+
+
+def test_reminder_switch_and_discord_channels(tmp_path):
+    m, tg, dc = FakeMoodle(), FakeTelegram(), FakeDiscord()
+    m.assigns[1][0]["duedate"] = NOW + 2 * DAY
+    run(tmp_path, m, tg, dc=dc)
+    c = cfg(tmp_path)
+    c["people"][0]["watch"] = {"reminders": False}
+    c["people"].append({"id": "d1", "name": "Class", "active": True, "discord": HOOK_A, "courses": [1]})
+    set_cfg(tmp_path, c)
+    tg.sent.clear()
+    run(tmp_path, m, tg, now=NOW + 60, dc=dc)
+    assert reminders(tg) == []                              # owner switched reminders off
+    assert "within a week" in dc.texts(HOOK_A) and dc.texts(HOOK_A).count("Assignment") == 1   # a channel gets them too

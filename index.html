@@ -258,7 +258,7 @@ function link(p) {
 }
 var HOOK = /^https:\/\/(?:(?:canary|ptb)\.)?(?:discord|discordapp)\.com\/api\/webhooks\/\d+\/[\w-]+$/;
 var CATS = [["materials", "New materials & files"], ["edits", "Edits & removals"], ["assignments", "Assignments & deadlines"],
-  ["quizzes", "Quizzes"], ["posts", "Forum posts"], ["reminders", "Deadline reminders (1 week, 24 h, 1 h before)"]];
+  ["quizzes", "Quizzes"], ["posts", "Forum posts"], ["reminders", "Deadline reminders (1 day and 1 hour before)"]];
 var OWNER_CATS = [["grades", "Moodle grades"], ["sis", "SIS grades"]];
 function watchRow(p, i) {
   var cats = p.owner ? CATS.concat(OWNER_CATS) : accts()[p.id] ? CATS.concat([OWNER_CATS[0]]) : CATS, w = p.watch || {};
@@ -285,7 +285,12 @@ function deadlineRows(p, i) {
     return '<div class="it' + (sil[d.key] ? " sil" : "") + '"><label class="sw"><input type="checkbox" data-sil="' + i + ":" + d.key + '"' + (sil[d.key] ? " checked" : "") + '> 🔕</label>' +
       '<span><span class="nm"><b>' + esc(d.code) + "</b> · " + esc(d.name) + '</span><br><span class="mute">' + d.word + " " +
       new Date(d.due * 1000).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) + "</span></span></div>";
-  }).join("") + '<p class="mute">Tick 🔕 on anything already handed in: that person gets no reminders for it.</p></details>';
+  }).join("") + '<p class="mute">Tick 🔕 on anything already handed in: that person gets no reminders or roundup lines for it.</p></details>';
+}
+function roundupRow(p, i) {
+  var r = p.roundup || {}, on = r.on !== false, t = /^\d{1,2}:\d{2}$/.test(r.time || "") ? ("0" + r.time).slice(-5) : "12:00";
+  return '<div class="row"><label class="sw"><input type="checkbox" data-ru="' + i + '"' + (on ? " checked" : "") + '> ☀️ Daily roundup of all deadlines</label>' +
+    '<label class="mute">every day at <input type="time" data-rut="' + i + '" value="' + t + '" style="width:auto;min-height:36px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:4px 8px"> (Cairo time)</label></div>';
 }
 function renderPeople() {
   var chats = (S.state && S.state.chats) || {};
@@ -318,7 +323,7 @@ function renderPeople() {
     var kind = p.owner ? "You (owner)" : isD ? "Discord channel" : "Telegram";
     return '<div class="card"><div class="row between"><input type="text" data-name="' + i + '" value="' + esc(p.name) + '" style="max-width:280px">' +
       '<label class="sw"><input type="checkbox" data-act="' + i + '"' + (p.active !== false ? " checked" : "") + "> Active</label></div>" +
-      '<p class="mute">' + kind + " · follows " + n + " subject" + (n === 1 ? "" : "s") + "</p>" + watchRow(p, i) + deadlineRows(p, i) + extra + rm + "</div>";
+      '<p class="mute">' + kind + " · follows " + n + " subject" + (n === 1 ? "" : "s") + "</p>" + watchRow(p, i) + roundupRow(p, i) + deadlineRows(p, i) + extra + rm + "</div>";
   }).join("");
 }
 
@@ -381,6 +386,11 @@ $("people").onchange = function (e) {
     pp.watch = pp.watch || {};
     if (t.checked) delete pp.watch[w[1]]; else pp.watch[w[1]] = false;
     dirty();
+  }
+  else if (t.dataset.ru !== undefined || t.dataset.rut !== undefined) {
+    var ri = +(t.dataset.ru !== undefined ? t.dataset.ru : t.dataset.rut), rp = people()[ri], card = t.closest(".card");
+    var chk = card.querySelector("[data-ru]").checked, tm = card.querySelector("[data-rut]").value || "12:00";
+    rp.roundup = { on: chk, time: tm }; dirty();
   }
   else if (t.dataset.sil !== undefined) {
     var q = t.dataset.sil.split(":"), pe = people()[+q[0]], key = q.slice(1).join(":"), s2 = pe.silenced = pe.silenced || {};

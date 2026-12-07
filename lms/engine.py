@@ -9,13 +9,14 @@ import hashlib
 import os
 import re
 import time
+from datetime import datetime
 
 from . import diff, snapshot, vault
 from .discord import Discord, DiscordError, valid_webhook
 from .moodle import LoginError, Moodle, MoodleError
 from .telegram import TgError
 from .sis import Sis, SisError
-from .util import NetError, TooBig, chunk_blocks, esc, fmt_delta, fmt_size, fmt_ts, html_to_md, split_course
+from .util import CAIRO, NetError, TooBig, chunk_blocks, esc, fmt_delta, fmt_size, fmt_ts, html_to_md, split_course
 
 HISTORY_MAX = 600
 OWNER_ONLY = ("grades", "sis")  # personal: never sent to friends or Discord channels
@@ -26,8 +27,12 @@ FEED_HISTORY = 300  # newest events kept in each person's extension feed
 TG_FILE_MAX = 50 * 1024 * 1024       # Telegram bots can upload up to 50 MB
 DC_FILE_MAX = 10 * 1024 * 1024 - 65536  # Discord webhooks without server boosts: 10 MB
 FILES_PER_EVENT = 10                 # a folder with more new files gets the first 10 + a note
-# Deadline reminders: (seconds before the deadline, wording). One message per deadline per window.
-REMIND_WINDOWS = [(7 * 86400, "within a week"), (86400, "within 24 hours"), (3600, "within 1 hour")]
+# Deadline reminders are EVENTS, not windows: one message per deadline at "1 day left" and at "1 hour left".
+# (seconds before the deadline, how late it may still be sent, wording). Later than that = missed, never sent late.
+REMIND_EVENTS = [(86400, 3 * 3600, "1 day left"), (3600, 3600, "1 hour left")]
+ROUNDUP_GRACE = 3 * 3600   # the daily roundup may arrive up to 3 h after its time (bot was down), never later that day
+ROUNDUP_DEFAULT = "12:00"  # Cairo time
+LIST_MAX = 15              # deadlines in one roundup / /upcoming message
 SILENCE_KEEP = 7 * 86400   # a silenced deadline is forgotten this long after it passed
 SILENCE_LIST_MAX = 20      # deadlines offered in the /silence picker
 KEY_RE = re.compile(r"^\d+:[aq]:\d+$")  # <course id>:<a = assignment, q = quiz>:<item id>
@@ -38,7 +43,8 @@ def feed_id(code):
     return hashlib.sha256(("lms-guardian-feed:" + code).encode("utf-8")).hexdigest()[:24]
 
 COMMANDS = [("subjects", "Choose which subjects you follow"), ("connect", "Use your own Moodle account"), ("courses", "Your subjects"),
-            ("upcoming", "Deadlines coming up"), ("silence", "Silence deadlines you already handed in"),
+            ("upcoming", "All deadlines coming up, right now"), ("silence", "Silence deadlines you already handed in"),
+            ("roundup", "Daily deadline roundup: on, off or time"),
             ("history", "Latest changes"), ("status", "What I'm watching")]
 PICK_NOTE = ("⏳ <b>Changes aren't instant.</b> I apply taps at my next check, about every 2 minutes. "
              "Tap every subject you want to switch once, then wait: I'll reply <b>once</b> with all your changes.\n"
@@ -50,12 +56,13 @@ HELP = (
     "/connect – use your own Moodle account (if your subjects differ; also gives you your Moodle marks)\n"
     "/disconnect – go back to the shared subject list\n"
     "/courses – your subjects\n"
-    "/upcoming – deadlines and quizzes coming up\n"
+    "/upcoming – every deadline coming up, right now\n"
     "/silence – stop reminders for deadlines you already handed in (or turn them back on)\n"
+    "/roundup – daily list of all deadlines: <code>/roundup off</code>, <code>/roundup on</code>, <code>/roundup 18:30</code>\n"
     "/history – latest detected changes\n"
     "/status – what the bot is watching\n\n"
-    "I remind you about every deadline <b>1 week</b>, <b>24 hours</b> and <b>1 hour</b> before it, one message per deadline. "
-    "Tap 🔕 under a reminder to silence that deadline.\n\n"
+    "Every day I send a <b>roundup</b> of all your deadlines, and I remind you <b>1 day</b> and <b>1 hour</b> before each one, "
+    "one message per deadline. Tap 🔕 to silence a deadline you already handed in.\n\n"
     "Replies come at my next check, within about 2 minutes."
 )
 
@@ -276,6 +283,8 @@ class Engine:
                     data = cq.get("data") or ""
                     if data[:2] in ("s:", "u:"):
                         self.silence_tap(cq)
+                    elif data[:2] == "r:":
+                        self.roundup_tap(cq)
                     elif data.startswith("d:"):
                         self.collect_flip(cq, flips)
                     else:
@@ -419,13 +428,15 @@ class Engine:
         elif cmd == "/status":
             self.reply(chat, self.text_status(p))
         elif cmd == "/upcoming":
-            self.reply(chat, self.text_upcoming(p))
+            self.send_deadline_list(p, chat, "<b>Upcoming</b>", show_silenced=True)
+        elif cmd == "/roundup":
+            self.roundup_command(p, chat, args)
         elif cmd in ("/silence", "/mute"):
             self.send_silence_picker(p, chat)
         elif cmd == "/history":
             self.reply(chat, self.text_history(p))
 
-    # ---------- deadline reminders (1 week, 24 h, 1 h) and silencing ----------
+    # ---------- deadline reminders (1 day / 1 hour), daily roundup, silencing ----------
     def deadlines(self, p):
         """Every deadline this person follows, as dicts: key, due, kind (a/q), name, cid, url. Respects their switches."""
         out = []
@@ -445,7 +456,7 @@ class Engine:
 
     @staticmethod
     def silence_button(key, silenced):
-        """The button under a reminder: shows the action a tap would do."""
+        """The button under a single-deadline reminder: shows the action a tap would do."""
         return {"inline_keyboard": [[{"text": "🔔 Remind me again" if silenced else "🔕 Silence this deadline",
                                       "callback_data": ("u:" if silenced else "s:") + key}]]}
 
@@ -460,10 +471,9 @@ class Engine:
         else:
             p.pop("silenced", None)
 
-    def render_reminder(self, d, window, left):
+    def render_reminder(self, d, idx, left):
         icon, word = ("📝", "Due") if d["kind"] == "a" else ("❓", "Closes")
-        head = "🚨" if window == 2 else "⏰"
-        lines = [f"{head} <b>{word} {REMIND_WINDOWS[window][1]}</b>: {esc(d['name'])}",
+        lines = [f"{'🚨' if idx == len(REMIND_EVENTS) - 1 else '⏰'} <b>{REMIND_EVENTS[idx][2].capitalize()}</b>: {esc(d['name'])}",
                  f"   {icon} {esc(self.full(d['cid']))}",
                  f"   {word} {esc(fmt_ts(d['due']))} · in {fmt_delta(left)}"]
         if d["url"]:
@@ -471,40 +481,143 @@ class Engine:
         return "\n".join(lines)
 
     def send_reminders(self):
-        """One message per deadline per window (1 week, 24 h, 1 h before). Silenced deadlines are skipped, per person.
-        If several windows were missed (deadline appeared late, bot was down) only the most urgent one is sent."""
-        rem = self.st.setdefault("remind", {})
+        """One message per deadline at '1 day left' and at '1 hour left'. Each fires once. A moment that was already
+        missed (deadline appeared late, bot was down for hours) is skipped, never sent late. Silenced = skipped, per person."""
+        self.st.pop("remind", None)  # the earlier "1 week / 24 h / 1 h window" bookkeeping
+        rem = self.st.setdefault("remind2", {})
         for p in self.active_people():
             seen = rem.setdefault(p["id"], {})
-            live = set()
-            sil = p.get("silenced") or {}
-            for k in [k for k, due in sil.items() if due < self.now - SILENCE_KEEP]:
+            for k in [k for k, due in (p.get("silenced") or {}).items() if due < self.now - SILENCE_KEEP]:
                 self.set_silenced(p, k, 0, False)
             sil = p.get("silenced") or {}
             if not self.connected(p) or not self.wants(p, "reminders"):
                 continue
+            live = set()
             for d in self.deadlines(p):
                 left = d["due"] - self.now
                 if left <= 0:
                     continue
                 live.add(d["key"])
-                w = next((i for i in range(len(REMIND_WINDOWS) - 1, -1, -1) if left <= REMIND_WINDOWS[i][0]), None)
                 e = seen.get(d["key"])
-                done = e["i"] if e and e["due"] == d["due"] else -1  # a moved deadline starts over
-                if w is None or w <= done:
-                    continue
-                if d["key"] in sil:
-                    seen[d["key"]] = {"due": d["due"], "i": w}  # silenced: skip it, and don't blast it if turned back on
-                    continue
-                ok = self.deliver(p, self.render_reminder(d, w, left), self.silence_button(d["key"], False))
-                if ok:
-                    seen[d["key"]] = {"due": d["due"], "i": w}
+                if not e or e["due"] != d["due"]:  # new, or moved by the teacher: starts over
+                    e = seen[d["key"]] = {"due": d["due"], "done": []}
+                for idx, (secs, grace, _) in enumerate(REMIND_EVENTS):
+                    if idx in e["done"] or left > secs:
+                        continue
+                    if left < secs - grace or d["key"] in sil:
+                        e["done"].append(idx)  # missed, or silenced: skip it for good (turning it back on does not replay)
+                        continue
+                    if self.deliver(p, self.render_reminder(d, idx, left), self.silence_button(d["key"], False)):
+                        e["done"].append(idx)
             for k in list(seen):
                 if k not in live:
                     del seen[k]
 
+    # ----- the deadline list: daily roundup and /upcoming (one message, a button per deadline) -----
+    @staticmethod
+    def parse_hhmm(t):
+        m = re.match(r"^(\d{1,2}):(\d{2})$", str(t or "").strip())
+        return (int(m.group(1)), int(m.group(2))) if m and int(m.group(1)) < 24 and int(m.group(2)) < 60 else None
+
+    def roundup_cfg(self, p):
+        r = p.get("roundup") or {}
+        t = self.parse_hhmm(r.get("time"))
+        return r.get("on", True) is not False, f"{t[0]:02d}:{t[1]:02d}" if t else ROUNDUP_DEFAULT
+
+    def deadline_list(self, p, items, title, discord=False):
+        sil = p.get("silenced") or {}
+        blocks = []
+        for d in items[:LIST_MAX]:
+            icon, word = ("📝", "Due") if d["kind"] == "a" else ("❓", "Closes")
+            blocks.append(f"{'🔕 ' if d['key'] in sil else ''}{icon} <b>{esc(d['name'])}</b>\n   {esc(self.full(d['cid']))}\n"
+                          f"   {word} {esc(fmt_ts(d['due']))} · in {fmt_delta(d['due'] - self.now)}")
+        text = title + "\n\n" + "\n\n".join(blocks)
+        if len(items) > LIST_MAX:
+            text += f"\n\n…and {len(items) - LIST_MAX} more later."
+        if not discord:
+            text += "\n\n🔔 = I remind you, 🔕 = silenced. Tap a deadline's button below to switch it (for things you already handed in)."
+        return text
+
+    def send_deadline_list(self, p, chat, title, show_silenced):
+        sil = p.get("silenced") or {}
+        items = [d for d in self.deadlines(p) if d["due"] > self.now and (show_silenced or d["key"] not in sil)]
+        if not items:
+            return self.reply(chat, "Nothing due soon in your subjects.")
+        try:
+            self.tg.send(self.deadline_list(p, items, title), markup=self.silence_markup(p, {d["key"] for d in items[:LIST_MAX]}), chat_id=chat)
+        except TgError as e:
+            self.log(f"telegram deadline list failed: {e}")
+
+    def send_roundups(self):
+        """Once a day at each person's own time (Cairo): all their upcoming deadlines that are not silenced."""
+        local = datetime.fromtimestamp(self.now, CAIRO)
+        today, mins = local.strftime("%Y-%m-%d"), local.hour * 60 + local.minute
+        done = self.st.setdefault("roundup", {})
+        for p in self.active_people():
+            on, t = self.roundup_cfg(p)
+            h, m = self.parse_hhmm(t)
+            if not on or not self.connected(p) or done.get(p["id"]) == today or not (h * 60 + m <= mins < h * 60 + m + ROUNDUP_GRACE // 60):
+                continue
+            sil = p.get("silenced") or {}
+            items = [d for d in self.deadlines(p) if d["due"] > self.now and d["key"] not in sil]
+            if not items:
+                done[p["id"]] = today  # nothing to say today
+                continue
+            discord = self.is_discord(p)
+            title = f"☀️ <b>Daily roundup</b> · {len(items)} deadline{'s' if len(items) != 1 else ''}"
+            mk = None if discord else self.silence_markup(p, {d["key"] for d in items[:LIST_MAX]})
+            if self.deliver(p, self.deadline_list(p, items, title, discord), mk):
+                done[p["id"]] = today
+        for pid in [k for k in done if done[k] != today]:
+            del done[pid]  # only today's matters
+
+    # ----- /roundup on | off | HH:MM and its buttons -----
+    def roundup_text(self, p):
+        on, t = self.roundup_cfg(p)
+        state = f"on, every day at <b>{t}</b> (Cairo time)" if on else "off"
+        return (f"☀️ <b>Daily roundup</b>: {state}\n\nOne message a day with all your deadlines. "
+                "Change it: <code>/roundup off</code>, <code>/roundup on</code>, <code>/roundup 18:30</code>")
+
+    @staticmethod
+    def roundup_button(on):
+        return {"inline_keyboard": [[{"text": "Turn off" if on else "Turn on", "callback_data": "r:off" if on else "r:on"}]]}
+
+    def set_roundup(self, p, on=None, time=None):
+        cur_on, cur_t = self.roundup_cfg(p)
+        p["roundup"] = {"on": cur_on if on is None else on, "time": time or cur_t}
+
+    def roundup_command(self, p, chat, args):
+        a = (args[0].lower() if args else "")
+        if a in ("on", "off"):
+            self.set_roundup(p, on=(a == "on"))
+        elif a and self.parse_hhmm(a):
+            h, m = self.parse_hhmm(a)
+            self.set_roundup(p, on=True, time=f"{h:02d}:{m:02d}")
+        elif a:
+            return self.reply(chat, "Use <code>/roundup on</code>, <code>/roundup off</code> or a time like <code>/roundup 18:30</code>.")
+        try:
+            self.tg.send(self.roundup_text(p), markup=self.roundup_button(self.roundup_cfg(p)[0]), chat_id=chat)
+        except TgError as e:
+            self.log(f"telegram roundup reply failed: {e}")
+
+    def roundup_tap(self, cq):
+        data = cq.get("data") or ""
+        chat = str(cq["message"]["chat"]["id"])
+        p = self.person_for_chat(chat)
+        if p and data in ("r:on", "r:off"):
+            self.set_roundup(p, on=(data == "r:on"))
+            try:
+                self.tg.edit_markup(cq["message"]["message_id"], self.roundup_button(data == "r:on"), chat_id=chat)
+            except TgError:
+                pass
+        try:
+            self.tg.answer_cb(cq["id"], ("☀️ Roundup on" if data == "r:on" else "Roundup off") if p else "")
+        except TgError:
+            pass
+
+    # ----- silencing -----
     def silence_tap(self, cq):
-        """A 🔕 / 🔔 button under a reminder. Explicit (s = silence, u = unsilence), so repeated taps are harmless."""
+        """A 🔕 / 🔔 button under a single-deadline reminder. Explicit (s = silence, u = unsilence), so repeated taps are harmless."""
         data = cq.get("data") or ""
         chat = str(cq["message"]["chat"]["id"])
         p, key, text = self.person_for_chat(chat), data[2:], ""
@@ -524,10 +637,11 @@ class Engine:
         except TgError:
             pass  # taps older than a few seconds can't be answered any more; that's fine
 
-    def silence_markup(self, p):
+    def silence_markup(self, p, only=None):
+        """One button per deadline (🔔 reminders on / 🔕 silenced). `only` = the keys already on the message."""
         sil = p.get("silenced") or {}
         rows = []
-        for d in [d for d in self.deadlines(p) if d["due"] > self.now][:SILENCE_LIST_MAX]:
+        for d in [d for d in self.deadlines(p) if d["due"] > self.now and (only is None or d["key"] in only)][:SILENCE_LIST_MAX]:
             name = d["name"] if len(d["name"]) <= 30 else d["name"][:29] + "…"
             day = fmt_ts(d["due"]).split(",")[0][4:]  # "20 Nov 2026"
             rows.append([{"text": ("🔕 " if d["key"] in sil else "🔔 ") + f"{name} · {day}", "callback_data": "d:" + d["key"]}])
@@ -537,7 +651,7 @@ class Engine:
         mk = self.silence_markup(p)
         if not mk["inline_keyboard"]:
             return self.reply(chat, "No upcoming deadlines to silence.")
-        text = ("🔕 <b>Silence deadlines</b>\n\n🔔 = I remind you (1 week, 24 h, 1 h before), 🔕 = silenced. "
+        text = ("🔕 <b>Silence deadlines</b>\n\n🔔 = I remind you (1 day and 1 hour before), 🔕 = silenced. "
                 "Tap a deadline to switch it. Use this for things you already handed in.\n\n" + PICK_NOTE.split("\n")[0])
         try:
             self.tg.send(text, markup=mk, chat_id=chat)
@@ -548,9 +662,13 @@ class Engine:
     def collect_flip(cq, flips):
         data = cq.get("data") or ""
         chat = str(cq["message"]["chat"]["id"])
-        fl = flips.setdefault(chat, {"keys": set(), "msg": None, "cbs": []})
+        fl = flips.setdefault(chat, {"keys": set(), "msg": None, "cbs": [], "shown": None})
         fl["cbs"].append(cq["id"])
         fl["msg"] = cq["message"]["message_id"]
+        rows = ((cq["message"].get("reply_markup") or {}).get("inline_keyboard")) or []
+        shown = {b.get("callback_data", "")[2:] for row in rows for b in row}
+        if shown:
+            fl["shown"] = shown  # the deadlines this message lists: keep exactly those buttons
         if KEY_RE.match(data[2:]):
             fl["keys"].add(data[2:])  # a set: tapping the same deadline twice in one run is one tap
 
@@ -570,7 +688,7 @@ class Engine:
                 self.set_silenced(p, key, known[key]["due"], key not in sil)
         if fl["msg"]:
             try:
-                self.tg.edit_markup(fl["msg"], self.silence_markup(p), chat_id=chat)
+                self.tg.edit_markup(fl["msg"], self.silence_markup(p, fl["shown"]), chat_id=chat)
             except TgError:
                 pass
 
@@ -679,6 +797,7 @@ class Engine:
         if self.cfg is not None:
             self.crawl_accts()
             self.send_reminders()
+            self.send_roundups()
             try:
                 self.process_sis()
             except vault.VaultError:

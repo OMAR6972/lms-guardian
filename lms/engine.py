@@ -7,6 +7,7 @@ A recipient with a "discord" key is a Discord channel (webhook link); otherwise 
 """
 import hashlib
 import os
+import re
 import time
 
 from . import diff, snapshot, vault
@@ -25,6 +26,11 @@ FEED_HISTORY = 300  # newest events kept in each person's extension feed
 TG_FILE_MAX = 50 * 1024 * 1024       # Telegram bots can upload up to 50 MB
 DC_FILE_MAX = 10 * 1024 * 1024 - 65536  # Discord webhooks without server boosts: 10 MB
 FILES_PER_EVENT = 10                 # a folder with more new files gets the first 10 + a note
+# Deadline reminders: (seconds before the deadline, wording). One message per deadline per window.
+REMIND_WINDOWS = [(7 * 86400, "within a week"), (86400, "within 24 hours"), (3600, "within 1 hour")]
+SILENCE_KEEP = 7 * 86400   # a silenced deadline is forgotten this long after it passed
+SILENCE_LIST_MAX = 20      # deadlines offered in the /silence picker
+KEY_RE = re.compile(r"^\d+:[aq]:\d+$")  # <course id>:<a = assignment, q = quiz>:<item id>
 
 
 def feed_id(code):
@@ -32,7 +38,8 @@ def feed_id(code):
     return hashlib.sha256(("lms-guardian-feed:" + code).encode("utf-8")).hexdigest()[:24]
 
 COMMANDS = [("subjects", "Choose which subjects you follow"), ("connect", "Use your own Moodle account"), ("courses", "Your subjects"),
-            ("upcoming", "Deadlines coming up"), ("history", "Latest changes"), ("status", "What I'm watching")]
+            ("upcoming", "Deadlines coming up"), ("silence", "Silence deadlines you already handed in"),
+            ("history", "Latest changes"), ("status", "What I'm watching")]
 PICK_NOTE = ("⏳ <b>Changes aren't instant.</b> I apply taps at my next check, about every 2 minutes. "
              "Tap every subject you want to switch once, then wait: I'll reply <b>once</b> with all your changes.\n"
              "Tapping the same subject again before I reply still counts as one tap.")
@@ -44,8 +51,11 @@ HELP = (
     "/disconnect – go back to the shared subject list\n"
     "/courses – your subjects\n"
     "/upcoming – deadlines and quizzes coming up\n"
+    "/silence – stop reminders for deadlines you already handed in (or turn them back on)\n"
     "/history – latest detected changes\n"
     "/status – what the bot is watching\n\n"
+    "I remind you about every deadline <b>1 week</b>, <b>24 hours</b> and <b>1 hour</b> before it, one message per deadline. "
+    "Tap 🔕 under a reminder to silence that deadline.\n\n"
     "Replies come at my next check, within about 2 minutes."
 )
 
@@ -222,8 +232,8 @@ class Engine:
         return "\n".join(f"• {esc(self.full(c))}" for c in cids)
 
     # ---------- sending ----------
-    def deliver(self, p, html_text):
-        """True = sent, False = failed, None = recipient not connected."""
+    def deliver(self, p, html_text, markup=None):
+        """True = sent, False = failed, None = recipient not connected. Buttons (markup) are Telegram only."""
         try:
             if self.is_discord(p):
                 if not valid_webhook(p.get("discord")):
@@ -233,7 +243,7 @@ class Engine:
                 chat = self.st["chats"].get(p["id"])
                 if not chat:
                     return None
-                self.tg.send(html_text, chat_id=chat)
+                self.tg.send(html_text, markup=markup, chat_id=chat) if markup else self.tg.send(html_text, chat_id=chat)
             return True
         except (TgError, DiscordError) as e:
             self.log(f"send to {'discord' if self.is_discord(p) else 'telegram'} failed: {e}")
@@ -257,12 +267,19 @@ class Engine:
             self.log(f"getUpdates failed: {e}")
             return
         picks = {}  # chat -> {"cids": set, "msg": message id, "cbs": [callback ids]}; many taps -> one reply
+        flips = {}  # chat -> {"keys": set, "msg": message id, "cbs": [callback ids]} for the /silence picker
         for u in updates:
             self.st["offset"] = max(self.st["offset"], u["update_id"] + 1)
             try:
                 cq = u.get("callback_query")
                 if cq:
-                    self.collect_pick(cq, picks)
+                    data = cq.get("data") or ""
+                    if data[:2] in ("s:", "u:"):
+                        self.silence_tap(cq)
+                    elif data.startswith("d:"):
+                        self.collect_flip(cq, flips)
+                    else:
+                        self.collect_pick(cq, picks)
                 else:
                     self.handle_one(u)
             except (TgError, KeyError, ValueError, TypeError) as e:
@@ -272,6 +289,11 @@ class Engine:
                 self.apply_picks(chat, pk)
             except (TgError, KeyError, ValueError, TypeError) as e:
                 self.log(f"subject picks not applied: {type(e).__name__}")
+        for chat, fl in flips.items():
+            try:
+                self.apply_flips(chat, fl)
+            except (TgError, KeyError, ValueError, TypeError) as e:
+                self.log(f"silence picks not applied: {type(e).__name__}")
         if self.st.get("cmds") != len(COMMANDS):
             try:
                 self.tg.set_commands(COMMANDS)
@@ -398,8 +420,159 @@ class Engine:
             self.reply(chat, self.text_status(p))
         elif cmd == "/upcoming":
             self.reply(chat, self.text_upcoming(p))
+        elif cmd in ("/silence", "/mute"):
+            self.send_silence_picker(p, chat)
         elif cmd == "/history":
             self.reply(chat, self.text_history(p))
+
+    # ---------- deadline reminders (1 week, 24 h, 1 h) and silencing ----------
+    def deadlines(self, p):
+        """Every deadline this person follows, as dicts: key, due, kind (a/q), name, cid, url. Respects their switches."""
+        out = []
+        for cid in sorted(self.mine(p)):
+            snap = self.store(p).get(str(cid))
+            if not snap:
+                continue
+            if self.wants(p, "assignments"):
+                for i, a in snap["assigns"].items():
+                    if a.get("due"):
+                        out.append({"key": f"{cid}:a:{i}", "due": a["due"], "kind": "a", "name": a["name"], "cid": cid, "url": a.get("url", "")})
+            if self.wants(p, "quizzes"):
+                for i, q in snap["quizzes"].items():
+                    if q.get("close"):
+                        out.append({"key": f"{cid}:q:{i}", "due": q["close"], "kind": "q", "name": q["name"], "cid": cid, "url": q.get("url", "")})
+        return sorted(out, key=lambda d: d["due"])
+
+    @staticmethod
+    def silence_button(key, silenced):
+        """The button under a reminder: shows the action a tap would do."""
+        return {"inline_keyboard": [[{"text": "🔔 Remind me again" if silenced else "🔕 Silence this deadline",
+                                      "callback_data": ("u:" if silenced else "s:") + key}]]}
+
+    def set_silenced(self, p, key, due, on):
+        s = dict(p.get("silenced") or {})
+        if on:
+            s[key] = due
+        else:
+            s.pop(key, None)
+        if s:
+            p["silenced"] = s
+        else:
+            p.pop("silenced", None)
+
+    def render_reminder(self, d, window, left):
+        icon, word = ("📝", "Due") if d["kind"] == "a" else ("❓", "Closes")
+        head = "🚨" if window == 2 else "⏰"
+        lines = [f"{head} <b>{word} {REMIND_WINDOWS[window][1]}</b>: {esc(d['name'])}",
+                 f"   {icon} {esc(self.full(d['cid']))}",
+                 f"   {word} {esc(fmt_ts(d['due']))} · in {fmt_delta(left)}"]
+        if d["url"]:
+            lines.append(f'   🔗 <a href="{esc(d["url"], quote=True)}">Open in Moodle</a>')
+        return "\n".join(lines)
+
+    def send_reminders(self):
+        """One message per deadline per window (1 week, 24 h, 1 h before). Silenced deadlines are skipped, per person.
+        If several windows were missed (deadline appeared late, bot was down) only the most urgent one is sent."""
+        rem = self.st.setdefault("remind", {})
+        for p in self.active_people():
+            seen = rem.setdefault(p["id"], {})
+            live = set()
+            sil = p.get("silenced") or {}
+            for k in [k for k, due in sil.items() if due < self.now - SILENCE_KEEP]:
+                self.set_silenced(p, k, 0, False)
+            sil = p.get("silenced") or {}
+            if not self.connected(p) or not self.wants(p, "reminders"):
+                continue
+            for d in self.deadlines(p):
+                left = d["due"] - self.now
+                if left <= 0:
+                    continue
+                live.add(d["key"])
+                w = next((i for i in range(len(REMIND_WINDOWS) - 1, -1, -1) if left <= REMIND_WINDOWS[i][0]), None)
+                e = seen.get(d["key"])
+                done = e["i"] if e and e["due"] == d["due"] else -1  # a moved deadline starts over
+                if w is None or w <= done:
+                    continue
+                if d["key"] in sil:
+                    seen[d["key"]] = {"due": d["due"], "i": w}  # silenced: skip it, and don't blast it if turned back on
+                    continue
+                ok = self.deliver(p, self.render_reminder(d, w, left), self.silence_button(d["key"], False))
+                if ok:
+                    seen[d["key"]] = {"due": d["due"], "i": w}
+            for k in list(seen):
+                if k not in live:
+                    del seen[k]
+
+    def silence_tap(self, cq):
+        """A 🔕 / 🔔 button under a reminder. Explicit (s = silence, u = unsilence), so repeated taps are harmless."""
+        data = cq.get("data") or ""
+        chat = str(cq["message"]["chat"]["id"])
+        p, key, text = self.person_for_chat(chat), data[2:], ""
+        d = next((d for d in self.deadlines(p) if d["key"] == key), None) if p and KEY_RE.match(data[2:]) else None
+        if d:
+            on = data[0] == "s"
+            self.set_silenced(p, key, d["due"], on)
+            text = "🔕 Silenced" if on else "🔔 Reminders back on"
+            try:
+                self.tg.edit_markup(cq["message"]["message_id"], self.silence_button(key, on), chat_id=chat)
+            except TgError:
+                pass
+        elif p:
+            text = "That deadline isn't there any more"
+        try:
+            self.tg.answer_cb(cq["id"], text)
+        except TgError:
+            pass  # taps older than a few seconds can't be answered any more; that's fine
+
+    def silence_markup(self, p):
+        sil = p.get("silenced") or {}
+        rows = []
+        for d in [d for d in self.deadlines(p) if d["due"] > self.now][:SILENCE_LIST_MAX]:
+            name = d["name"] if len(d["name"]) <= 30 else d["name"][:29] + "…"
+            day = fmt_ts(d["due"]).split(",")[0][4:]  # "20 Nov 2026"
+            rows.append([{"text": ("🔕 " if d["key"] in sil else "🔔 ") + f"{name} · {day}", "callback_data": "d:" + d["key"]}])
+        return {"inline_keyboard": rows}
+
+    def send_silence_picker(self, p, chat):
+        mk = self.silence_markup(p)
+        if not mk["inline_keyboard"]:
+            return self.reply(chat, "No upcoming deadlines to silence.")
+        text = ("🔕 <b>Silence deadlines</b>\n\n🔔 = I remind you (1 week, 24 h, 1 h before), 🔕 = silenced. "
+                "Tap a deadline to switch it. Use this for things you already handed in.\n\n" + PICK_NOTE.split("\n")[0])
+        try:
+            self.tg.send(text, markup=mk, chat_id=chat)
+        except TgError as e:
+            self.log(f"telegram silence picker failed: {e}")
+
+    @staticmethod
+    def collect_flip(cq, flips):
+        data = cq.get("data") or ""
+        chat = str(cq["message"]["chat"]["id"])
+        fl = flips.setdefault(chat, {"keys": set(), "msg": None, "cbs": []})
+        fl["cbs"].append(cq["id"])
+        fl["msg"] = cq["message"]["message_id"]
+        if KEY_RE.match(data[2:]):
+            fl["keys"].add(data[2:])  # a set: tapping the same deadline twice in one run is one tap
+
+    def apply_flips(self, chat, fl):
+        p = self.person_for_chat(chat)
+        for cb in fl["cbs"]:
+            try:
+                self.tg.answer_cb(cb, "Saved ✓" if p else "")
+            except TgError:
+                pass
+        if not p or self.cfg is None:
+            return
+        known = {d["key"]: d for d in self.deadlines(p)}
+        sil = p.get("silenced") or {}
+        for key in sorted(fl["keys"]):
+            if key in known:
+                self.set_silenced(p, key, known[key]["due"], key not in sil)
+        if fl["msg"]:
+            try:
+                self.tg.edit_markup(fl["msg"], self.silence_markup(p), chat_id=chat)
+            except TgError:
+                pass
 
     def my_history(self, p):
         mine = self.mine(p)
@@ -505,6 +678,7 @@ class Engine:
                 self.selftest_files(os.environ.get("LMS_SELFTEST_CHANNEL", ""))
         if self.cfg is not None:
             self.crawl_accts()
+            self.send_reminders()
             try:
                 self.process_sis()
             except vault.VaultError:

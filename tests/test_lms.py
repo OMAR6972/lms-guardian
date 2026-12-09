@@ -1021,6 +1021,7 @@ def test_silence_from_the_bot_is_per_person_and_reversible(tmp_path):
     assert cfg(tmp_path)["people"][1]["silenced"] == {"1:a:5": due} and "silenced" not in cfg(tmp_path)["people"][0]
     assert tg.edits[-1][0] == "777" and tg.edits[-1][2]["inline_keyboard"][0][0]["callback_data"] == "u:1:a:5"
     assert tg.answers[-1][1] == "🔕 Silenced"
+    assert "Silenced." in tg.texts(777) and "Assignment 1" in tg.texts(777)   # and the chat says so, not only a pop-up
     tg.sent.clear()
     run(tmp_path, m, tg, now=due - DAY + 60)               # 1 day: owner reminded, friend not
     assert len(reminders(tg, OWNER_CHAT)) == 1 and reminders(tg, 777) == []
@@ -1028,6 +1029,7 @@ def test_silence_from_the_bot_is_per_person_and_reversible(tmp_path):
     tg.sent.clear()
     run(tmp_path, m, tg, now=due - DAY + 120)
     assert "silenced" not in cfg(tmp_path)["people"][1] and reminders(tg, 777) == []
+    assert "back on" in tg.texts(777)
     run(tmp_path, m, tg, now=due - 3600 + 60)
     assert len(reminders(tg, 777)) == 1 and "1 hour left" in reminders(tg, 777)[0] and len(reminders(tg, OWNER_CHAT)) == 1
 
@@ -1039,6 +1041,8 @@ def test_silence_ignores_strangers_and_bad_keys(tmp_path):
     tg.queue = [cb(1, 999, "s:1:a:5"), cb(2, int(OWNER_CHAT), "s:../x"), cb(3, int(OWNER_CHAT), "s:1:a:999")]
     run(tmp_path, m, tg)
     assert "silenced" not in cfg(tmp_path)["people"][0]
+    assert tg.texts(999) == ""                              # a stranger gets no reply
+    assert "isn't in your list" in tg.texts(OWNER_CHAT)     # the owner is told the deadline is gone
 
 
 def test_silence_picker_lists_each_deadline_with_its_own_button(tmp_path):
@@ -1056,6 +1060,11 @@ def test_silence_picker_lists_each_deadline_with_its_own_button(tmp_path):
     assert list(cfg(tmp_path)["people"][0]["silenced"]) == ["1:a:5"]
     assert tg.edits[-1][2]["inline_keyboard"][0][0]["text"].startswith("🔕")
     assert tg.edits[-1][2]["inline_keyboard"][1][0]["text"].startswith("🔔")
+    last = tg.sent[-1][1]                                   # one chat message names what was silenced
+    assert "Silenced</b>" in last and "Assignment 1" in last and "Assignment 2" not in last
+    tg.queue += [cb(4, int(OWNER_CHAT), "d:1:a:5")]        # tapping again undoes it and says so
+    run(tmp_path, m, tg)
+    assert "Reminders back on" in tg.sent[-1][1] and "silenced" not in cfg(tmp_path)["people"][0]
 
 
 def test_reminder_switch_and_discord_channels(tmp_path):
@@ -1141,6 +1150,10 @@ def test_roundup_command_and_buttons_per_person(tmp_path):
     run(tmp_path, m, tg)
     assert [p for p in cfg(tmp_path)["people"] if p["id"] == "f1"][0]["roundup"]["on"] is False
     assert tg.edits[-1][2]["inline_keyboard"][0][0]["callback_data"] == "r:on"
+    assert "Daily roundup is off" in tg.sent[-1][1]
+    tg.queue += [cb(6, 777, "r:on")]
+    run(tmp_path, m, tg)
+    assert "Daily roundup is on" in tg.sent[-1][1] and "18:30" in tg.sent[-1][1]
 
 
 def test_upcoming_lists_everything_now_with_buttons_and_marks_silenced(tmp_path):

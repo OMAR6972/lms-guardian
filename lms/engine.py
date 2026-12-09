@@ -604,38 +604,65 @@ class Engine:
         data = cq.get("data") or ""
         chat = str(cq["message"]["chat"]["id"])
         p = self.person_for_chat(chat)
+        msg = None
         if p and data in ("r:on", "r:off"):
-            self.set_roundup(p, on=(data == "r:on"))
+            on = data == "r:on"
+            self.set_roundup(p, on=on)
             try:
-                self.tg.edit_markup(cq["message"]["message_id"], self.roundup_button(data == "r:on"), chat_id=chat)
+                self.tg.edit_markup(cq["message"]["message_id"], self.roundup_button(on), chat_id=chat)
             except TgError:
                 pass
+            if on:
+                msg = (f"☀️ <b>Daily roundup is on.</b> One message a day at <b>{self.roundup_cfg(p)[1]}</b> (Cairo time) "
+                       "with your deadlines. Change the time with <code>/roundup 18:30</code>.")
+            else:
+                msg = ("☀️ <b>Daily roundup is off.</b> I won't send the daily list any more. The 1 day / 1 hour reminders "
+                       "are a separate setting. Turn it back on with <code>/roundup on</code>.")
         try:
             self.tg.answer_cb(cq["id"], ("☀️ Roundup on" if data == "r:on" else "Roundup off") if p else "")
         except TgError:
             pass
+        if msg:
+            self.reply(chat, msg)
 
     # ----- silencing -----
+    def brief(self, d):
+        """Two lines naming a deadline, for the confirmation messages."""
+        word = "Due" if d["kind"] == "a" else "Closes"
+        return f"<b>{esc(d['name'])}</b>\n   {esc(self.full(d['cid']))} · {word} {esc(fmt_ts(d['due']))}"
+
     def silence_tap(self, cq):
-        """A 🔕 / 🔔 button under a single-deadline reminder. Explicit (s = silence, u = unsilence), so repeated taps are harmless."""
+        """A 🔕 / 🔔 button under a single-deadline reminder. Explicit (s = silence, u = unsilence), so repeated taps are harmless.
+        Always answers in the chat too: the pop-up toast is gone by the time the bot sees the tap, so a message is the real confirmation."""
         data = cq.get("data") or ""
         chat = str(cq["message"]["chat"]["id"])
-        p, key, text = self.person_for_chat(chat), data[2:], ""
+        p, key, text, msg = self.person_for_chat(chat), data[2:], "", None
         d = next((d for d in self.deadlines(p) if d["key"] == key), None) if p and KEY_RE.match(data[2:]) else None
         if d:
             on = data[0] == "s"
+            was = key in (p.get("silenced") or {})
             self.set_silenced(p, key, d["due"], on)
             text = "🔕 Silenced" if on else "🔔 Reminders back on"
             try:
                 self.tg.edit_markup(cq["message"]["message_id"], self.silence_button(key, on), chat_id=chat)
             except TgError:
                 pass
+            if on:
+                head = "🔕 <b>Already silenced.</b>" if was else "🔕 <b>Silenced.</b> I won't remind you about this one."
+                tail = "Changed your mind? Tap 🔔 under the reminder, or use /silence."
+            else:
+                head = "🔔 <b>Already on.</b>" if not was else "🔔 <b>Reminders are back on</b> for this one."
+                tail = "I'll remind you at the moments still ahead (1 day and 1 hour before the deadline)."
+            msg = f"{head}\n\n{self.brief(d)}\n\n{tail}"
         elif p:
             text = "That deadline isn't there any more"
+            msg = "⚠️ That deadline isn't in your list any more (it passed, was removed, or you stopped following the subject). Nothing changed."
         try:
             self.tg.answer_cb(cq["id"], text)
         except TgError:
             pass  # taps older than a few seconds can't be answered any more; that's fine
+        if msg:
+            self.reply(chat, msg)
 
     def silence_markup(self, p, only=None):
         """One button per deadline (🔔 reminders on / 🔕 silenced). `only` = the keys already on the message."""
@@ -683,14 +710,30 @@ class Engine:
             return
         known = {d["key"]: d for d in self.deadlines(p)}
         sil = p.get("silenced") or {}
+        silenced, back, gone = [], [], 0
         for key in sorted(fl["keys"]):
             if key in known:
-                self.set_silenced(p, key, known[key]["due"], key not in sil)
+                now_on = key not in sil
+                self.set_silenced(p, key, known[key]["due"], now_on)
+                (silenced if now_on else back).append(known[key])
+            else:
+                gone += 1
         if fl["msg"]:
             try:
                 self.tg.edit_markup(fl["msg"], self.silence_markup(p, fl["shown"]), chat_id=chat)
             except TgError:
                 pass
+        if not (silenced or back or gone):
+            return
+        parts = ["✅ <b>Saved.</b>"]
+        if silenced:
+            parts.append("🔕 <b>Silenced</b> (no reminders and not in the daily roundup):\n" + "\n".join(f"• {self.brief(d)}" for d in silenced))
+        if back:
+            parts.append("🔔 <b>Reminders back on:</b>\n" + "\n".join(f"• {self.brief(d)}" for d in back))
+        if gone:
+            parts.append(f"⚠️ {gone} deadline{'s' if gone != 1 else ''} you tapped isn't in your list any more, so nothing changed for it.")
+        parts.append("Tap a button again to undo. /upcoming shows everything with its 🔔/🔕.")
+        self.reply(chat, "\n\n".join(parts))
 
     def my_history(self, p):
         mine = self.mine(p)

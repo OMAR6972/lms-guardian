@@ -34,6 +34,7 @@ input,select{width:100%;padding:8px 10px;border-radius:10px;border:1px solid var
 .between{justify-content:space-between}
 .tabs{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px;margin:10px 0}
 .tabs button{border:0;background:none;flex:1;padding:6px 4px}
+.tabs button[data-tab=settings]{flex:0 0 38px;font-size:1.05rem}
 .tabs button[aria-pressed=true]{background:var(--acc);color:var(--acc-fg);font-weight:700}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px}
 .ev{display:grid;gap:2px;cursor:pointer}
@@ -92,6 +93,7 @@ body.tab .filters{grid-template-columns:repeat(4,1fr)}
     <button data-tab="due" aria-pressed="false">Deadlines</button>
     <button data-tab="grades" aria-pressed="false">Grades</button>
     <button data-tab="gpa" aria-pressed="false">GPA</button>
+    <button data-tab="settings" aria-pressed="false" title="Theme, layout and which features show on Moodle">⚙</button>
   </div>
   <div id="filters" class="filters" hidden>
     <input type="search" id="q" placeholder="Search updates">
@@ -102,10 +104,12 @@ body.tab .filters{grid-template-columns:repeat(4,1fr)}
   </div>
   <div id="visitRow" class="row" style="margin-bottom:8px" hidden><span class="mute">Summary for visit:</span><select id="visit" style="width:auto;flex:1"></select></div>
   <div id="list"></div>
+  <div id="prefs" hidden>
+<div class="row" style="margin-top:6px"><label class="mute" for="theme">Moodle theme (dark mode for the LMS)</label><select id="theme" style="width:auto"><option value="off">Off</option><option value="dark">Dark</option><option value="dim">Dim (softer)</option><option value="cyberpunk">Cyberpunk</option><option value="synthwave">Synthwave</option><option value="matrix">Matrix</option><option value="midnight">Midnight</option><option value="auto">Auto (follow my device)</option></select></div>
+<div class="row" style="margin-top:6px"><label class="mute" for="layout">Moodle layout</label><select id="layout" style="width:auto"><option value="normal">Normal (Moodle's own)</option><option value="cozy">Less compact</option><option value="compact">Compact</option><option value="tight">Extra compact</option></select></div>
+<div class="card" style="margin-top:10px"><div style="font-weight:600">Moodle page features (turn on or off)</div><div id="feats" style="display:grid;gap:6px;margin-top:8px"></div></div>
+  </div>
 </div>
-<div class="row" style="margin-top:10px"><label class="mute" for="layout">Moodle layout</label><select id="layout" style="width:auto"><option value="normal">Normal (Moodle's own)</option><option value="cozy">Less compact</option><option value="compact">Compact</option><option value="tight">Extra compact</option></select></div>
-<details id="featBox" class="card" style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Moodle page features (turn on or off)</summary><div id="feats" style="display:grid;gap:6px;margin-top:8px"></div></details>
-<div class="row" style="margin-top:10px"><label class="mute" for="theme">Moodle theme (dark mode for the LMS)</label><select id="theme" style="width:auto"><option value="off">Off</option><option value="dark">Dark</option><option value="dim">Dim (softer)</option><option value="cyberpunk">Cyberpunk</option><option value="synthwave">Synthwave</option><option value="matrix">Matrix</option><option value="midnight">Midnight</option><option value="auto">Auto (follow my device)</option></select></div>
 <p class="mute" id="msg"></p>
 <script src="gpa.js"></script><script src="gpa-ui.js"></script>
 <script type="module" src="dashboard.js"></script>

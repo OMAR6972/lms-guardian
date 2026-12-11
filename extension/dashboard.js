@@ -48,6 +48,10 @@ function evCard(e) {
 }
 
 function render() {
+  // theme, layout and feature switches live in their own tab (⚙), not under every list
+  $("prefs").hidden = S.tab !== "settings"; $("list").hidden = S.tab === "settings";
+  ["filters", "visitRow"].forEach((id) => { if (S.tab === "settings") $(id).hidden = true; });
+  if (S.tab === "settings") return;
   const list = $("list"), all = events();
   $("filters").hidden = S.tab !== "all";
   $("visitRow").hidden = S.tab !== "new" || S.visits.length < 2;
@@ -192,15 +196,18 @@ const QS = new URLSearchParams(location.search), IN_TAB = QS.has("tab");
 if (QS.get("open") === "grades") S.tab = "grades";
 if (IN_TAB) { document.body.classList.add("tab"); $("openTab").hidden = true; }
 
+// Before the extension code is entered (or when there is nothing to show yet), the settings still have to be reachable.
+function prefsAlone() { const p = $("prefs"); if (p.parentElement.id === "app") document.body.insertBefore(p, $("msg")); p.hidden = false; }
+function prefsInApp() { const p = $("prefs"); if (p.parentElement.id !== "app") $("app").appendChild(p); }
 async function boot() {
   const cfg = await settings();
-  if (!cfg.code) { $("setup").hidden = false; $("app").hidden = true; return; }
+  if (!cfg.code) { $("setup").hidden = false; $("app").hidden = true; prefsAlone(); return; }
   $("msg").textContent = "Loading…";
   try {
     S.st = await readFeed(cfg.code);
-  } catch (e) { $("msg").textContent = ""; $("setup").hidden = false; $("app").hidden = true; $("serr").textContent = e.message; return; }
+  } catch (e) { $("msg").textContent = ""; $("setup").hidden = false; $("app").hidden = true; $("serr").textContent = e.message; prefsAlone(); return; }
   $("msg").textContent = "";
-  if (!S.st) { $("msg").textContent = "The bot has not saved anything yet."; return; }
+  if (!S.st) { $("msg").textContent = "The bot has not saved anything yet."; prefsAlone(); return; }
   const local = await chrome.storage.local.get(["read", "visits"]);
   S.read = local.read || {};
   S.visits = [Date.now(), ...(local.visits || [])].slice(0, 20); // newest first; visits[1] = previous visit
@@ -210,7 +217,7 @@ async function boot() {
   $("fCourse").innerHTML = '<option value="">All subjects</option>' + ids.map((c) => `<option value="${esc(c)}">${esc(full(c === "null" ? null : c))}</option>`).join("");
   $("who").textContent = S.st.name ? "· " + S.st.name : "";
   $("fCat").innerHTML = '<option value="">All kinds</option>' + Object.entries(CAT).filter(([k]) => S.st.owner || (k === "grades" ? S.st.grades_on : k !== "sis")).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
-  $("setup").hidden = true; $("app").hidden = false;
+  $("setup").hidden = true; $("app").hidden = false; prefsInApp();
   document.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-pressed", x.dataset.tab === S.tab));
   render();
 }

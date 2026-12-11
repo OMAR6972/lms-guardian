@@ -1,4 +1,4 @@
-// Builds the standalone LMS Guardian from the shared extension code:
+// Builds the standalone SlopLMS from the shared extension code:
 //   dist/chromium/  (Chrome, Edge, Brave, Opera: Load unpacked)      dist/firefox/ (Firefox desktop + Android, MV2)
 //   dist/lms-guardian.user.js (Violentmonkey/Tampermonkey: Firefox Android and anywhere else)
 // Run: node standalone/build.mjs
@@ -25,7 +25,7 @@ for (const [name, manifest] of [["chromium", "manifest.chromium.json"], ["firefo
   const d = path.join(dist, name); fs.mkdirSync(path.join(d, "icons"), { recursive: true });
   for (const [f, p] of shared) fs.copyFileSync(p, path.join(d, f));
   fs.writeFileSync(path.join(d, "sis-parse.js"), sisParse);
-  for (const i of fs.readdirSync(path.join(ext, "icons"))) fs.copyFileSync(path.join(ext, "icons", i), path.join(d, "icons", i));
+  for (const i of fs.readdirSync(path.join(here, "icons"))) fs.copyFileSync(path.join(here, "icons", i), path.join(d, "icons", i));
   fs.writeFileSync(path.join(d, "manifest.json"), rd(path.join(src, manifest)).replace("__VERSION__", version));
 }
 
@@ -46,7 +46,7 @@ const shim = `
 const lmsPart = ["lms-theme.js"].map(body).join("\n") + "\n  ready(() => {\n" + ["jszip.min.js", "gpa.js", "gpa-ui.js", "lms-tools.js", "sa-panel.js"].map(body).join("\n;\n") + "\n  });\n";
 const sisPart = "  ready(() => {\n" + ["sis-parse.js", "gpa.js", "gpa-ui.js", "sa-sis.js"].map(body).join("\n;\n") + "\n  });\n";
 const header = `// ==UserScript==
-// @name         LMS Guardian (standalone)
+// @name         SlopLMS (standalone)
 // @namespace    https://github.com/OMAR6972/lms-guardian
 // @version      ${version}
 // @description  Ain Shams Engineering Moodle: themes, compact layout, phone fixes, not-submitted deadlines, download all files, GPA calculator. Everything stays in your browser.

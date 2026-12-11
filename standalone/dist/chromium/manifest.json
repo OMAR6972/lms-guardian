@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "LMS Guardian (standalone)",
-  "version": "0.11.3",
+  "name": "SlopLMS (standalone)",
+  "version": "0.11.4",
   "description": "Make the Ain Shams Engineering Moodle easier: dark and colour themes, compact layout, phone fixes, not-submitted deadlines, download all files, GPA calculator. Everything stays in your browser.",
   "permissions": ["storage"],
   "host_permissions": ["https://lms.eng.asu.edu.eg/*", "https://eng.asu.edu.eg/*"],

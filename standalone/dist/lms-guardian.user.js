@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         LMS Guardian (standalone)
+// @name         LMS Slop (standalone)
 // @namespace    https://github.com/OMAR6972/lms-guardian
-// @version      0.11.3
+// @version      0.11.4
 // @description  Ain Shams Engineering Moodle: themes, compact layout, phone fixes, not-submitted deadlines, download all files, GPA calculator. Everything stays in your browser.
 // @match        https://lms.eng.asu.edu.eg/*
 // @match        https://eng.asu.edu.eg/*
@@ -783,7 +783,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 })();
 
 ;
-// Standalone LMS Guardian, Moodle side: one floating button -> panel with Deadlines, Grades (Moodle marks), GPA calculator, Settings.
+// Standalone LMS Slop, Moodle side: one floating button -> panel with Deadlines, Grades (Moodle marks), GPA calculator, Settings.
 // Everything stays in this browser. No bot, no token, no account of ours. Read-only: it only reads pages you can already see.
 (function () {
   "use strict";
@@ -792,6 +792,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     get: (k) => new Promise((r) => chrome.storage.local.get(k, (v) => r(v || {}))),
     set: (o) => new Promise((r) => chrome.storage.local.set(o, () => r())),
   };
+  const SLIME = '<svg viewBox="0 0 64 64" width="100%" height="100%" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#1f2226"/><path d="M20 11 L29 11 L29 37 L46 37 L46 46 L20 46Z" fill="#f4f3ee"/><path d="M27.9774 40.2408 L21.5 12 L25.0226 40.7592 Z" fill="#1f2226"/><path d="M27.6948 40.6111 L28.5 19 L25.3052 40.3889 Z" fill="#1f2226"/><path d="M27.4823 40.6871 L28.5 30 L25.5177 40.3129 Z" fill="#1f2226"/><path d="M26.9272 41.6214 L37 36.5 L26.0728 39.3786 Z" fill="#1f2226"/><path d="M26.4634 41.9996 L47 41 L26.5366 39.0004 Z" fill="#1f2226"/><path d="M25.936 41.6713 L40 47 L27.064 39.3287 Z" fill="#1f2226"/><path d="M25.3197 41.0448 L29.5 47 L27.6803 39.9552 Z" fill="#1f2226"/><path d="M25.9633 39.4267 L19.5 44 L27.0367 41.5733 Z" fill="#1f2226"/><path d="M27.0948 39.5747 L19.5 36 L25.9052 41.4253 Z" fill="#1f2226"/></svg>';
   const THEMES = [["off", "Off (normal)"], ["dark", "Dark"], ["dim", "Dim (softer)"], ["cyberpunk", "Cyberpunk"], ["synthwave", "Synthwave"], ["matrix", "Matrix"], ["midnight", "Midnight"], ["auto", "Auto (follow my device)"]];
   const CSS = `:host{all:initial}
 *{box-sizing:border-box}
@@ -800,7 +801,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 .panel.dark{--bg:#0d1824;--panel:#14263a;--panel2:#1b3149;--fg:#eaf3fc;--mute:#97aec6;--line:#25405c;--acc:#6db4f5;--acc-fg:#06223e;--bad:#ff9a92}
 .panel[hidden]{display:none}
 .hd{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line)}
-.hd b{flex:1}.hd button{border:0;background:none;color:var(--fg);font-size:18px;cursor:pointer}
+.hd b{flex:1}.hd b.lg:before{content:"";display:inline-block;width:20px;height:20px;vertical-align:-4px;margin-right:6px;background:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAHWUlEQVR4Xt1aa2xUZRp+vu9c5pxpZ2BaZopIKa22lZZFl6yKIWtM1niNtyhGd2U3Xpbsj83+wY3Zyw9WN6KLJhqNURbxUqNGJTFiFIg3ggTNhsVlI1oqpfRG2lJ7mzadmXPOt3nfc6YUItg5ddq6TzqZzv157+/3vkfgVIjgoSqvr4+V5nArgJuh1EoFVSGEME97f1GglMoKiB4I8W8Ab6cNbOtvbh4BTvLL/3CeMEEC8OifpefVrlMQ9wvIWn6HUvSlRSF7JgghALop+vNaBNRjbUdaNgfvn+CaF4CfqKmpmedCb9I07QbP84g0CxRIPlnYmQBpjLUmhJBSSriuu12Ds7a1tXUor3AiReRRU1MTc6HvlJp2qes4OSGEln9tDsBTSrmarhue636uwbm6tbWVXIrIryEhPEfprwbks0IIYw6RZ57EyXWcLHEkrr67ryEnA6qq6+/RdPm842ueyM9ZKKVyuq4bruPde+xo81bR0NBQmh7PfSmFrFR+pLJLTQXkl98F+poiBr0nhBCe8jpKLaNRHxvP3apJbYlHUVsAeSI4NjYWEJ0c34oFi0QiU9FBGEhKLsSZuOsK4jY/WfkR/32g9OY4LuKxUjz95CbE4zF+TM7oeQq2beGrr5ux4cFHYBhGsSzBfIm7DoWfKqUmstFUQNnVNE2sWnUxrEgEsXic2FOqgNQslJTY8A1aNJAVBHHXAVUR1KiC8rynPIymR9HW1o5lF9QxYXKrkhIPo6NjRWMeQPgxpiokhNDD/JryFKLRKPr7+5HL5aDrOvu+pskzBvcPDiH0KWecUyHYApGIiXR6FH0n+ovp72dFSAF8kNYpqI8da4dhmBMBy33MDGFaApAfxmIxNB/+BhAaP6ZMNDQ0MmNChBbAT6cOUqkFONzyDZRyoGkaMpkMenp72TpFLGYTCC8ABAdvRSqFrs5uDA4McPEaHh7G4ODQ3BeAki4VsPLyMqTHxtB6tA1mJIq+vn5Oo2SNmUBoC5AEnufCjJRwMfvPwS+5E+nqPk59O6ScmUAOLQD34FxMBFKpJPbvP8AK7+johGDyc1wARtA9VS2pxMH/kgWAzu5uRCal1GIjtAUYgZKrl1bhaFs7BgZ60dt7AtGSaLF7oelnIZ8/SeBi8eJFSKfT2L//C3z77UCxzwOnYFoWoFpA+b8ileS24pPdn3IQ9/Wd4Cw0E3UgVCOXB3UMruNi3vx5SCWTePe9HchmsygrS7ALzURLMS0LUBKiYhYrLUUylURHRxekkEgmF7D2yQrUoZIgdNOoWz3t5newWmhhQ1uANGxGDNjRKHLZDJILyjj/x+IxlARtNkUJtde2bbPRxsfHvzMpkSJM0+BKXqjbhRKAXIc0t3PnR6iursLq1Zejpnop90FR20Zl5bm48YbrYFkWt9vNzYeRzeVwQX0df3ZyCiPC1Dd1dnZxNS/0GBpKAOo4pSZx2WWXYPOWF/Fi02swdR2GaUBBoXLxYvzh97/Dvs/+hWPt7bjyF1fgmquvxDnnLILycvz54ETFVotYcTz33LN44M8buDWh56aKUDGQP9jHYqV4dONDqK89Hzt3fYjysjIcP96D62+6HVddewuefOoZLK2qwqWX/AyZzDi6ujowNDTMge4LcLJiE+kwQR/KAgQpBBMBdPz6rjvw+hvb0NJyBOVlCbQPDiKRmA9dN/D3h/+BP/11AxLz5yORSKC8PMEZa+HCCpy7aCHfNyxrYMHONGc6G0IKoFh55K8vNzXh4Y2b0Ni4DCsvWoF33n2fiXZ3H+dYeOLxR7BixXKk0yOcoShQNV2DrmnQghNd+YIk9uyxCw5gQkgBeGKM7dvfx+DQMF595Xn8ZHkDjbRw6KtmXP7z1Whc3oitL7yEjY8+jnvuXot1v70blhVDNjPCMcCtlFJ8KKJTXdjCFyoGuJV2PaxZczPuX78eK1deDMPQYZo2tmx+CplsBr+68058uGsHml76J3p6+rD+j3/B7t0fwzQjsOwSWHYUdrSUyQMap9pCUyi3M1U1dVOayJ2svoIDjnL9fff9BmYwfdOkxucDqguf7t2H+rpazIvHYdkWT+uOHDmKT3bvQV1tLS68cDnHD8URteSWZWPv3n3YsesDHtUUMhQrWIA8SFsjIyNMwG/qfNCP21Eb2Ux2YthFz1FNiEZtjI6OBqPIk5+h77KsSCgrhBaAwC3AaUPV/EGH24fgtfw9CeK3FjzYnGRVf65aiObzoNGBE3Y6V0jBySPMZ84IpRwJiJ6ggBQUC7MM5XMWPRICB4QQRL6o4+QfGLTkoOA7IAXUW7O0hZwOWP3EXUYtY5vrue20tvmRWIFXTMSZuMtDhw6lhZJ/k1LSzH3qbeAsgTgSV+JM3GnNqtG2z3Hc92gPS2v+WeL2vSBuxJG4EmfiLoE3eTOpC+eXvETWdZNWmXPMnWjRnSNuxJG4+gvJN9XENQe0vqcNuOe622kPS+v9QAjKTrORYvOZkXxeEifiFmzp6VIDLvz/Nxd75PGju9zmfxnYc8bk+V9ZAAAAAElFTkSuQmCC) center/contain no-repeat}.hd button{border:0;background:none;color:var(--fg);font-size:18px;cursor:pointer}
 .tabs{display:flex;gap:4px;padding:6px 8px;border-bottom:1px solid var(--line)}
 .tabs button{flex:1;border:0;background:none;color:var(--fg);padding:6px 4px;border-radius:8px;font:inherit;cursor:pointer}
 .tabs button[aria-pressed=true]{background:var(--acc);color:var(--acc-fg);font-weight:700}
@@ -833,7 +834,7 @@ button.sm{font:inherit;font-size:.82rem;color:var(--fg);background:none;border:0
   const sh = host.attachShadow({ mode: "open" });
   const style = document.createElement("style"); style.textContent = CSS;
   const panel = document.createElement("div"); panel.className = "panel"; panel.hidden = true;
-  panel.innerHTML = `<div class="hd"><b>🛡️ LMS Guardian</b><button data-x title="Close">✕</button></div>
+  panel.innerHTML = `<div class="hd"><b class="lg">LMS Slop</b><button data-x title="Close">✕</button></div>
 <div class="tabs"><button data-t="due" aria-pressed="true">Deadlines</button><button data-t="new" aria-pressed="false">New</button><button data-t="grades" aria-pressed="false">Grades</button><button data-t="gpa" aria-pressed="false">GPA</button><button data-t="set" aria-pressed="false" title="Settings" class="gear">⚙</button></div><div class="body"></div>`;
   sh.append(style, panel);
   const body = panel.querySelector(".body");
@@ -1216,7 +1217,7 @@ ${mine.length || watched ? `<div class="mute" style="margin-top:6px">Checks ever
     // Opening this tab counts as seeing what's listed
     if (unseen()) { N.seen = now(); await saveNew(); paintCount(); }
   }
-  // Red count on the 🛡️ button and on the New tab
+  // Red count on the LMS Slop button and on the New tab
   function paintCount() {
     const n = featOn("newWatch") ? unseen() : 0, tb = panel.querySelector('.tabs button[data-t="new"]');
     if (tb) tb.textContent = n ? `New (${n})` : "New";
@@ -1273,8 +1274,8 @@ ${mine.length || watched ? `<div class="mute" style="margin-top:6px">Checks ever
       sis: async () => {
         const v = await st.get(["sisFinals", "sisCourses", "sisProfile", "sisAt"]);
         if (!v.sisFinals || !Object.keys(v.sisFinals).length)
-          return { hint: "To fill this from your SIS: log in to the SIS (eng.asu.edu.eg). Your grades are read automatically, or press the 🛡️ button there → “Read my grades now”. Then come back and press this button." };
-        return { finals: v.sisFinals, courses: v.sisCourses, hint: `SIS grades saved ${new Date(v.sisAt).toLocaleDateString()} (${Object.keys(v.sisFinals).length} subjects). To refresh, press 🛡️ → “Read my grades now” on the SIS. This term's subjects come in empty so you can try grades.` };
+          return { hint: "To fill this from your SIS: log in to the SIS (eng.asu.edu.eg). Your grades are read automatically, or press the LMS Slop button there → “Read my grades now”. Then come back and press this button." };
+        return { finals: v.sisFinals, courses: v.sisCourses, hint: `SIS grades saved ${new Date(v.sisAt).toLocaleDateString()} (${Object.keys(v.sisFinals).length} subjects). To refresh, press the LMS Slop button → “Read my grades now” on the SIS. This term's subjects come in empty so you can try grades.` };
       },
     });
   }
@@ -1292,8 +1293,8 @@ ${mine.length || watched ? `<div class="mute" style="margin-top:6px">Checks ever
   addEventListener("keydown", (e) => { if (e.key === "Escape") panel.hidden = true; });
 
   const bell = document.createElement("button");
-  bell.id = "lmsg-bell"; bell.textContent = "🛡️"; bell.setAttribute("aria-label", "LMS Guardian");
-  bell.style.cssText = "position:fixed;overflow:visible;right:18px;bottom:84px;z-index:2147483646;width:54px;height:54px;border-radius:50%;border:0;background:#2f80d6;color:#fff;font:700 22px system-ui;cursor:pointer;box-shadow:0 3px 12px rgba(0,0,0,.3)";
+  bell.id = "lmsg-bell"; bell.innerHTML = SLIME; bell.setAttribute("aria-label", "LMS Slop");
+  bell.style.cssText = "position:fixed;overflow:visible;right:18px;bottom:84px;z-index:2147483646;width:54px;height:54px;border:0;background:none;padding:0;color:#fff;font:700 22px system-ui;cursor:pointer;filter:drop-shadow(0 3px 6px rgba(0,0,0,.4))";
   bell.onclick = () => { panel.hidden = !panel.hidden; if (!panel.hidden) render(); };
   document.body.append(host, bell);
   st.get("lmsTheme").then((v) => paintTheme(v.lmsTheme || "off"));
@@ -1546,11 +1547,12 @@ window.LMSG_SIS = { parseMyCourses, parseFinals, profileUrl, looksLoggedOut, blo
 })(typeof window !== "undefined" ? window : globalThis);
 
 ;
-// Standalone LMS Guardian, SIS side: a 🛡️ button on the SIS with your saved grades and the GPA calculator.
+// Standalone LMS Slop, SIS side: a LMS Slop button on the SIS with your saved grades and the GPA calculator.
 // While you are logged in to the SIS it reads your own profile page (final grades) and your subjects list,
 // the same pages you can open yourself, and keeps them in this browser for the GPA calculator. Nothing is sent anywhere.
 (function () {
   "use strict";
+  const SLIME = '<svg viewBox="0 0 64 64" width="100%" height="100%" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#1f2226"/><path d="M20 11 L29 11 L29 37 L46 37 L46 46 L20 46Z" fill="#f4f3ee"/><path d="M27.9774 40.2408 L21.5 12 L25.0226 40.7592 Z" fill="#1f2226"/><path d="M27.6948 40.6111 L28.5 19 L25.3052 40.3889 Z" fill="#1f2226"/><path d="M27.4823 40.6871 L28.5 30 L25.5177 40.3129 Z" fill="#1f2226"/><path d="M26.9272 41.6214 L37 36.5 L26.0728 39.3786 Z" fill="#1f2226"/><path d="M26.4634 41.9996 L47 41 L26.5366 39.0004 Z" fill="#1f2226"/><path d="M25.936 41.6713 L40 47 L27.064 39.3287 Z" fill="#1f2226"/><path d="M25.3197 41.0448 L29.5 47 L27.6803 39.9552 Z" fill="#1f2226"/><path d="M25.9633 39.4267 L19.5 44 L27.0367 41.5733 Z" fill="#1f2226"/><path d="M27.0948 39.5747 L19.5 36 L25.9052 41.4253 Z" fill="#1f2226"/></svg>';
   if (window.top !== window || typeof chrome === "undefined" || !chrome.storage || !window.LMSG_SIS) return;
   const S = window.LMSG_SIS;
   const st = {
@@ -1597,7 +1599,7 @@ window.LMSG_SIS = { parseMyCourses, parseFinals, profileUrl, looksLoggedOut, blo
     return running;
   }
 
-  // ---------- the 🛡️ button and panel ----------
+  // ---------- the LMS Slop button and panel ----------
   const host = document.createElement("div"); host.id = "lmsg-host";
   host.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:2147483646";
   const sh = host.attachShadow({ mode: "open" });
@@ -1607,9 +1609,9 @@ window.LMSG_SIS = { parseMyCourses, parseFinals, profileUrl, looksLoggedOut, blo
 .body{overflow:auto;padding:10px 12px}.card{border:1px solid #d5e3f3;background:#eef5fc;border-radius:10px;padding:8px 10px;margin-bottom:8px}
 .mute{color:#5b7491;font-size:.84rem}.bad{color:#b3261e;font-weight:600}.ok{color:#1d7a3a;font-weight:600}
 button.go{font:inherit;font-weight:600;border:0;border-radius:8px;padding:7px 12px;background:#2f80d6;color:#fff;cursor:pointer;margin-top:6px}button.go:disabled{opacity:.6;cursor:default}
-.bell{pointer-events:auto;position:fixed;right:18px;bottom:84px;width:54px;height:54px;border-radius:50%;border:0;background:#2f80d6;color:#fff;font:700 22px system-ui;cursor:pointer;box-shadow:0 3px 12px rgba(0,0,0,.3)}</style>
-<div class="panel" hidden><div class="hd"><b>🛡️ LMS Guardian · SIS</b><button data-x title="Close">✕</button></div><div class="body"><div class="card" id="stat"></div><div id="gpa"></div></div></div>
-<button class="bell" title="LMS Guardian" aria-label="LMS Guardian">🛡️</button>`;
+.bell{pointer-events:auto;position:fixed;right:18px;bottom:84px;width:54px;height:54px;border:0;padding:0;background:none;cursor:pointer;filter:drop-shadow(0 3px 6px rgba(0,0,0,.4))}.hd b.lg:before{content:"";display:inline-block;width:20px;height:20px;vertical-align:-4px;margin-right:6px;background:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAHWUlEQVR4Xt1aa2xUZRp+vu9c5pxpZ2BaZopIKa22lZZFl6yKIWtM1niNtyhGd2U3Xpbsj83+wY3Zyw9WN6KLJhqNURbxUqNGJTFiFIg3ggTNhsVlI1oqpfRG2lJ7mzadmXPOt3nfc6YUItg5ddq6TzqZzv157+/3vkfgVIjgoSqvr4+V5nArgJuh1EoFVSGEME97f1GglMoKiB4I8W8Ab6cNbOtvbh4BTvLL/3CeMEEC8OifpefVrlMQ9wvIWn6HUvSlRSF7JgghALop+vNaBNRjbUdaNgfvn+CaF4CfqKmpmedCb9I07QbP84g0CxRIPlnYmQBpjLUmhJBSSriuu12Ds7a1tXUor3AiReRRU1MTc6HvlJp2qes4OSGEln9tDsBTSrmarhue636uwbm6tbWVXIrIryEhPEfprwbks0IIYw6RZ57EyXWcLHEkrr67ryEnA6qq6+/RdPm842ueyM9ZKKVyuq4bruPde+xo81bR0NBQmh7PfSmFrFR+pLJLTQXkl98F+poiBr0nhBCe8jpKLaNRHxvP3apJbYlHUVsAeSI4NjYWEJ0c34oFi0QiU9FBGEhKLsSZuOsK4jY/WfkR/32g9OY4LuKxUjz95CbE4zF+TM7oeQq2beGrr5ux4cFHYBhGsSzBfIm7DoWfKqUmstFUQNnVNE2sWnUxrEgEsXic2FOqgNQslJTY8A1aNJAVBHHXAVUR1KiC8rynPIymR9HW1o5lF9QxYXKrkhIPo6NjRWMeQPgxpiokhNDD/JryFKLRKPr7+5HL5aDrOvu+pskzBvcPDiH0KWecUyHYApGIiXR6FH0n+ovp72dFSAF8kNYpqI8da4dhmBMBy33MDGFaApAfxmIxNB/+BhAaP6ZMNDQ0MmNChBbAT6cOUqkFONzyDZRyoGkaMpkMenp72TpFLGYTCC8ABAdvRSqFrs5uDA4McPEaHh7G4ODQ3BeAki4VsPLyMqTHxtB6tA1mJIq+vn5Oo2SNmUBoC5AEnufCjJRwMfvPwS+5E+nqPk59O6ScmUAOLQD34FxMBFKpJPbvP8AK7+johGDyc1wARtA9VS2pxMH/kgWAzu5uRCal1GIjtAUYgZKrl1bhaFs7BgZ60dt7AtGSaLF7oelnIZ8/SeBi8eJFSKfT2L//C3z77UCxzwOnYFoWoFpA+b8ileS24pPdn3IQ9/Wd4Cw0E3UgVCOXB3UMruNi3vx5SCWTePe9HchmsygrS7ALzURLMS0LUBKiYhYrLUUylURHRxekkEgmF7D2yQrUoZIgdNOoWz3t5newWmhhQ1uANGxGDNjRKHLZDJILyjj/x+IxlARtNkUJtde2bbPRxsfHvzMpkSJM0+BKXqjbhRKAXIc0t3PnR6iursLq1Zejpnop90FR20Zl5bm48YbrYFkWt9vNzYeRzeVwQX0df3ZyCiPC1Dd1dnZxNS/0GBpKAOo4pSZx2WWXYPOWF/Fi02swdR2GaUBBoXLxYvzh97/Dvs/+hWPt7bjyF1fgmquvxDnnLILycvz54ETFVotYcTz33LN44M8buDWh56aKUDGQP9jHYqV4dONDqK89Hzt3fYjysjIcP96D62+6HVddewuefOoZLK2qwqWX/AyZzDi6ujowNDTMge4LcLJiE+kwQR/KAgQpBBMBdPz6rjvw+hvb0NJyBOVlCbQPDiKRmA9dN/D3h/+BP/11AxLz5yORSKC8PMEZa+HCCpy7aCHfNyxrYMHONGc6G0IKoFh55K8vNzXh4Y2b0Ni4DCsvWoF33n2fiXZ3H+dYeOLxR7BixXKk0yOcoShQNV2DrmnQghNd+YIk9uyxCw5gQkgBeGKM7dvfx+DQMF595Xn8ZHkDjbRw6KtmXP7z1Whc3oitL7yEjY8+jnvuXot1v70blhVDNjPCMcCtlFJ8KKJTXdjCFyoGuJV2PaxZczPuX78eK1deDMPQYZo2tmx+CplsBr+68058uGsHml76J3p6+rD+j3/B7t0fwzQjsOwSWHYUdrSUyQMap9pCUyi3M1U1dVOayJ2svoIDjnL9fff9BmYwfdOkxucDqguf7t2H+rpazIvHYdkWT+uOHDmKT3bvQV1tLS68cDnHD8URteSWZWPv3n3YsesDHtUUMhQrWIA8SFsjIyNMwG/qfNCP21Eb2Ux2YthFz1FNiEZtjI6OBqPIk5+h77KsSCgrhBaAwC3AaUPV/EGH24fgtfw9CeK3FjzYnGRVf65aiObzoNGBE3Y6V0jBySPMZ84IpRwJiJ6ggBQUC7MM5XMWPRICB4QQRL6o4+QfGLTkoOA7IAXUW7O0hZwOWP3EXUYtY5vrue20tvmRWIFXTMSZuMtDhw6lhZJ/k1LSzH3qbeAsgTgSV+JM3GnNqtG2z3Hc92gPS2v+WeL2vSBuxJG4EmfiLoE3eTOpC+eXvETWdZNWmXPMnWjRnSNuxJG4+gvJN9XENQe0vqcNuOe622kPS+v9QAjKTrORYvOZkXxeEifiFmzp6VIDLvz/Nxd75PGju9zmfxnYc8bk+V9ZAAAAAElFTkSuQmCC) center/contain no-repeat}</style>
+<div class="panel" hidden><div class="hd"><b class="lg">LMS Slop · SIS</b><button data-x title="Close">✕</button></div><div class="body"><div class="card" id="stat"></div><div id="gpa"></div></div></div>
+<button class="bell" title="LMS Slop" aria-label="LMS Slop">${SLIME}</button>`;
   const panel = sh.querySelector(".panel"), stat = sh.querySelector("#stat"), gbox = sh.querySelector("#gpa");
   let msg = "", bad = false, gpaUi = false;
   async function paintStat() {
@@ -1617,13 +1619,13 @@ button.go{font:inherit;font-weight:600;border:0;border-radius:8px;padding:7px 12
     stat.innerHTML = `<b>Your SIS grades</b><div class="${n ? "ok" : "mute"}">${n ? `${n} subjects saved${v.sisAt ? " · " + esc(new Date(v.sisAt).toLocaleString()) : ""}` : "Nothing saved yet."}</div>
 ${msg ? `<div class="${bad ? "bad" : "mute"}" style="margin-top:4px">${esc(msg)}</div>` : ""}
 <button class="go" id="read"${running ? " disabled" : ""}>${running ? "Reading your grades…" : "⟳ Read my grades now"}</button>
-<div class="mute" style="margin-top:6px">They fill the GPA calculator here and in the 🛡️ panel on the LMS.</div>`;
+<div class="mute" style="margin-top:6px">They fill the GPA calculator here and in the LMS Slop panel on the LMS.</div>`;
     stat.querySelector("#read").onclick = () => run(true);
   }
   async function run(manual) {
     if (loggedOut) { msg = "Log in to the SIS first."; bad = true; return paintStat(); }
     msg = ""; bad = false; const p = readSis(); paintStat();
-    try { const n = await p; msg = manual ? `Done: ${n} subjects.` : ""; if (manual) toast(`🎓 LMS Guardian saved your ${n} grades.`); }
+    try { const n = await p; msg = manual ? `Done: ${n} subjects.` : ""; if (manual) toast(`🎓 LMS Slop saved your ${n} grades.`); }
     catch (e) { msg = e.message || "Couldn't read the SIS."; bad = true; }
     paintStat(); if (gpaUi) mountGpa();
   }
@@ -1650,7 +1652,7 @@ ${msg ? `<div class="${bad ? "bad" : "mute"}" style="margin-top:4px">${esc(msg)}
   document.body.append(host);
 
   // Read by itself once in a while when you're logged in (quietly, the button above does it on demand).
-  if (!loggedOut) st.get(["sisTried"]).then((v) => { if (Date.now() - (v.sisTried || 0) > AUTO) run(false).then(async () => { const n = Object.keys((await st.get("sisFinals")).sisFinals || {}).length; if (n && !bad) toast(`🎓 LMS Guardian saved your ${n} grades for the GPA calculator.`); }); });
+  if (!loggedOut) st.get(["sisTried"]).then((v) => { if (Date.now() - (v.sisTried || 0) > AUTO) run(false).then(async () => { const n = Object.keys((await st.get("sisFinals")).sisFinals || {}).length; if (n && !bad) toast(`🎓 LMS Slop saved your ${n} grades for the GPA calculator.`); }); });
 })();
 
   });

@@ -1,4 +1,4 @@
-# LMS Guardian (standalone)
+# LMS Slop (standalone)
 
 The same LMS tools as the main extension, but with no bot, token, panel or account: it works only for the person who installs it.
 Features: Moodle themes, compact layout, phone fixes, "not submitted + time left" badges and a Deadlines list, download-all-files zip, GPA calculator (college scale, can fill from the SIS grades you open yourself).

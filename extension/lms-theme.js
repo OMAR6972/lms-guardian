@@ -9,7 +9,8 @@
   // Colour themes recolour Moodle directly. bg page, pn panels/nav, p2 inputs/hover, tx text, mu muted text,
   // ln borders, ac links, hd headings, bt text on buttons, ok/bad status colours.
   const PALETTES = {
-    cyberpunk: { bg: "#050509", pn: "#0e0e16", p2: "#1a1a26", tx: "#e9f7fa", mu: "#8a93a6", ln: "#3b3b10", ac: "#00f0ff", hd: "#fcee0a", bt: "#050509", btbg: "#fcee0a", ok: "#00ff9f", bad: "#ff2a55",
+    // Cyberpunk uses three neon colours: yellow (titles, main buttons), cyan (links, icons) and pink (a3: section titles, borders, active tabs, focus, hover).
+    cyberpunk: { bg: "#050509", pn: "#0e0e16", p2: "#1a1a26", tx: "#e9f7fa", mu: "#8a93a6", ln: "#4a1638", ac: "#00f0ff", hd: "#fcee0a", a3: "#ff2e97", bt: "#050509", btbg: "#fcee0a", ok: "#00ff9f", bad: "#ff3b3b",
       font: '"Rajdhani","Bahnschrift","Segoe UI Semibold","Segoe UI",system-ui,sans-serif', caps: true, cut: true, glow: "#fcee0a" },
     synthwave: { bg: "#160a2b", pn: "#221145", p2: "#2e1a5e", tx: "#f6ecff", mu: "#b69ee0", ln: "#4b2b8c", ac: "#36f9f6", hd: "#ff7edb", bt: "#160a2b", btbg: "#ff4fd8", ok: "#72f1b8", bad: "#ff6b8b", glow: "#ff4fd8", caps: false },
     matrix: { bg: "#000000", pn: "#02130a", p2: "#04240f", tx: "#a8f5b4", mu: "#4fa862", ln: "#0b5a22", ac: "#00ff41", hd: "#39ff6e", bt: "#000000", btbg: "#00ff41", ok: "#00ff41", bad: "#ff5555",
@@ -70,7 +71,36 @@ img.icon,.icon img{filter:invert(1) brightness(1.6)!important}
 .activityiconcontainer .icon{color:inherit}
 ::selection{background:${p.hd};color:${p.bg}}
 .tox-edit-area__iframe{filter:invert(.92) hue-rotate(180deg)!important}
-body,button,input,select,textarea{${font}}`;
+#lmsg-zip{background:${p.btbg}!important;color:${p.bt}!important;border-color:${p.btbg}!important;${cut}}
+.lmsg-dl{background:transparent!important;border-color:${p.ac}!important;color:${p.ac}!important}.lmsg-dl:hover{background:${p.ac}!important;color:${p.bg}!important}
+body,button,input,select,textarea{${font}}${p.a3 ? thirdCss(p) : ""}`;
+  }
+
+  // Extra rules for palettes with a third colour (Cyberpunk's pink). Other palettes do not get these.
+  function thirdCss(p) {
+    const a = p.a3;
+    return `
+*{scrollbar-color:${a} ${p.bg}}
+h3,h4,h5,h6,.h3,.h4,.h5,.sectionname,.sectionname a,.course-section-header h3,.course-section-header h3 a,.block .card-title,.card-title{color:${a}!important;text-shadow:0 0 8px ${a}66!important}
+.course-section,li.section.main{border-left:2px solid ${a}!important;padding-left:8px!important}
+.course-section-header{border-bottom:1px solid ${a}55!important}
+.card,.activity-item,.block{border-left:3px solid ${a}!important}
+.activity-item:hover,.card:hover,.courseindex .courseindex-item:hover{box-shadow:0 0 0 1px ${a}88,0 0 14px ${a}40!important}
+.sectionname a:not(.btn):not(.dropdown-item),.course-section-header h3 a:not(.btn):not(.dropdown-item),.courseindex .courseindex-section-title a:not(.btn):not(.dropdown-item),.courseindex .courseindex-item.pageitem{color:${a}!important}
+.lmsg-dl{border-color:${a}!important;color:${a}!important}.lmsg-dl:hover{background:${a}!important;color:${p.bg}!important}
+.nav-tabs .nav-link.active,.nav-tabs .nav-item.show .nav-link,.secondary-navigation .nav-link.active,.moremenu .nav-link.active{color:${a}!important;border-bottom:2px solid ${a}!important;text-shadow:0 0 6px ${a}88!important}
+.primary-navigation .nav-link.active,.navbar .nav-link.active{border-bottom:2px solid ${a}!important}
+.navbar,.primary-navigation,.fixed-top{border-bottom:1px solid ${a}!important;box-shadow:0 1px 12px ${a}33!important}
+.form-control:focus,input:focus,select:focus,textarea:focus{border-color:${a}!important;box-shadow:0 0 0 .15rem ${a}55!important}
+.btn-secondary,.btn-outline-secondary,.btn-light,.btn-outline-primary,.btn-default{border-color:${a}!important}
+.btn-secondary:hover,.btn-outline-secondary:hover,.btn-light:hover,.btn-outline-primary:hover,.btn-default:hover{background:${a}!important;color:${p.bg}!important}
+.badge,.badge-secondary,.badge-pill,.badge-light{background:${a}!important;color:${p.bg}!important}
+a:not(.btn):not(.dropdown-item):hover{color:${a}!important}
+.progress-bar,.completion-dropdown .btn,.btn-outline-success{border-color:${a}!important}
+.dropdown-menu,.modal-content,.popover{border:1px solid ${a}!important}
+.breadcrumb-item+.breadcrumb-item::before{color:${a}!important}
+hr{border-color:${a}66!important}
+::selection{background:${a};color:${p.bg}}`;
   }
 
   // ---- catch-all for light backgrounds the CSS above does not know about ----
@@ -98,6 +128,7 @@ body,button,input,select,textarea{${font}}`;
   function needsLightText(color, bgBehind) {
     const t = parseRgb(color), b = parseRgb(bgBehind);
     if (!t || t.a < 0.4 || lum(t.r, t.g, t.b) >= 0.45) return false;
+    if (Math.max(t.r, t.g, t.b) - Math.min(t.r, t.g, t.b) > 120) return false; // vivid text (Cyberpunk pink, red warnings) is a chosen colour: keep it
     return !b || lum(b.r, b.g, b.b) < 0.35;
   }
 
@@ -169,7 +200,7 @@ body,button,input,select,textarea{${font}}`;
     if (el.textContent !== css) el.textContent = css;
     const p = PALETTES[mode];
     if (!p) return; // Dark and Dim flip every colour already
-    const start = () => { fixTree(document.documentElement, p); watch(p); };
+    const start = () => { if (resolve(choice) !== mode) return; fixTree(document.documentElement, p); watch(p); }; // skip if the theme changed meanwhile
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true }); else start();
   }
   try { choice = localStorage.getItem(KEY) || "off"; } catch (_) {} // instant, so there is no white flash on load

@@ -9,3 +9,9 @@ assert.equal(t.safeName("a/b:c?.pdf"), "a_b_c_.pdf");
 assert.equal(t.nameFromDisposition('attachment; filename="Lec 1.pdf"'), "Lec 1.pdf");
 assert.equal(t.nameFromUrl("https://x/pluginfile.php/1/Lec%201.pdf"), "Lec 1.pdf");
 console.log("tools ok");
+// layout levels and feature switches
+assert.equal(t.layoutOf(undefined), "compact", "nothing saved yet: compact");
+assert.equal(t.layoutOf("tight"), "tight"); assert.equal(t.layoutOf("cozy"), "cozy"); assert.equal(t.layoutOf("normal"), "normal"); assert.equal(t.layoutOf("bogus"), "compact");
+assert.deepEqual(t.offList(undefined), [], "everything on by default");
+assert.deepEqual(t.offList({ zipSection: false, badges: true }), ["zipSection"]);
+console.log("tools layout/features ok");

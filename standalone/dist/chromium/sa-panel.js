@@ -24,7 +24,13 @@
 .card a{color:var(--acc)}.mute{color:var(--mute);font-size:.84rem}
 .late{color:var(--bad);font-weight:700}
 select{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px}
-label{display:block;margin:10px 0 4px;font-weight:600}`;
+label{display:block;margin:10px 0 4px;font-weight:600}
+.feats{display:grid;gap:6px}
+label.feat{display:flex;gap:8px;align-items:flex-start;margin:0;font-weight:400}
+label.feat input{margin-top:3px}
+.panel.cp{--bg:#050509;--panel:#0e0e16;--panel2:#1a1a26;--fg:#e9f7fa;--mute:#8a93a6;--line:#4a1638;--acc:#fcee0a;--acc-fg:#050509;--bad:#ff3b3b;border-color:#ff2e97;box-shadow:0 0 22px #ff2e9744}
+.panel.cp .card{border-left:3px solid #ff2e97}.panel.cp .card a{color:#00f0ff}.panel.cp .hd b{color:#fcee0a;text-shadow:0 0 8px #fcee0a66}
+.panel.cp label{color:#ff2e97}.panel.cp label.feat{color:var(--fg)}.panel.cp select:focus{outline:1px solid #ff2e97}`;
   const host = document.createElement("div"); host.id = "lmsg-host";
   const sh = host.attachShadow({ mode: "open" });
   const style = document.createElement("style"); style.textContent = CSS;
@@ -94,12 +100,14 @@ label{display:block;margin:10px 0 4px;font-weight:600}`;
     return true;
   }
   async function showSet() {
-    const v = await st.get(["lmsTheme", "lmsLayout"]);
+    const v = await st.get(["lmsTheme", "lmsLayout", "lmsFeatures"]), tools = T(), lay = tools.layoutOf(v.lmsLayout), f = { ...(v.lmsFeatures || {}) };
     body.innerHTML = `<label>Moodle theme</label><select id="th">${THEMES.map(([k, n]) => `<option value="${k}"${k === (v.lmsTheme || "off") ? " selected" : ""}>${n}</option>`).join("")}</select>
-<label>Moodle layout</label><select id="ly"><option value="normal">Normal</option><option value="compact"${v.lmsLayout === "compact" ? " selected" : ""}>Compact</option></select>
+<label>Moodle layout</label><select id="ly">${tools.LAYOUTS.map(([k, n]) => `<option value="${k}"${k === lay ? " selected" : ""}>${n}</option>`).join("")}</select>
+<label>Features (turn on or off)</label><div class="feats">${tools.FEATURES.map(([k, n]) => `<label class="feat"><input type="checkbox" data-k="${k}"${f[k] === false ? "" : " checked"}><span>${esc(n)}</span></label>`).join("")}</div>
 <div class="card mute" style="margin-top:14px">This add-on reads pages you can already see and saves your choices in this browser only. It never sends anything anywhere and never changes or submits anything on Moodle or the SIS.</div>`;
     body.querySelector("#th").onchange = (e) => { st.set({ lmsTheme: e.target.value }); paintTheme(e.target.value); };
     body.querySelector("#ly").onchange = (e) => st.set({ lmsLayout: e.target.value });
+    body.querySelectorAll(".feats input").forEach((i) => i.onchange = () => { f[i.dataset.k] = i.checked; st.set({ lmsFeatures: f }); });
   }
   async function showGpa() {
     body.innerHTML = "";
@@ -118,6 +126,7 @@ label{display:block;margin:10px 0 4px;font-weight:600}`;
   function paintTheme(choice) {
     const dark = choice === "auto" ? matchMedia("(prefers-color-scheme: dark)").matches : choice && choice !== "off";
     panel.classList.toggle("dark", !!dark);
+    panel.classList.toggle("cp", choice === "cyberpunk");
   }
   function render() {
     panel.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.t === tab));

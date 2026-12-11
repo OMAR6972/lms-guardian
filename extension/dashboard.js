@@ -21,9 +21,21 @@ chrome.storage.local.get("lmsTheme", (v) => {
   t.onchange = () => { chrome.storage.local.set({ lmsTheme: t.value }); paintPanel(t.value); };
 });
 
-chrome.storage.local.get("lmsLayout", (v) => {
-  const l = $("layout"); l.value = v.lmsLayout || "normal";
+// Same lists as extension/lms-tools.js (FEATURES, LAYOUTS): keep them in step.
+const FEATURES = [
+  ["zipAll", "“Download all files” button on a subject"],
+  ["zipSection", "Download button on each section (e.g. only Tutorials)"],
+  ["zipFolder", "Download button on each folder"],
+  ["badges", "“Not submitted · time left” badges on assignments"],
+  ["strip", "“Still not submitted” bar at the top of a subject"],
+  ["phone", "Phone layout fixes"],
+];
+chrome.storage.local.get(["lmsLayout", "lmsFeatures"], (v) => {
+  const l = $("layout"); l.value = ["normal", "cozy", "compact", "tight"].includes(v.lmsLayout) ? v.lmsLayout : "compact";
   l.onchange = () => chrome.storage.local.set({ lmsLayout: l.value });
+  const f = { ...(v.lmsFeatures || {}) }, box = $("feats");
+  box.innerHTML = FEATURES.map(([k, n]) => `<label class="feat"><input type="checkbox" data-k="${k}"${f[k] === false ? "" : " checked"}><span>${esc(n)}</span></label>`).join("");
+  box.querySelectorAll("input").forEach((i) => i.onchange = () => { f[i.dataset.k] = i.checked; chrome.storage.local.set({ lmsFeatures: f }); });
 });
 
 function events() { return (S.st.history || []).slice().reverse(); }

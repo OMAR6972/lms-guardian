@@ -8,7 +8,12 @@
 :root{--bg:#eef5fc;--panel:#fff;--panel2:#e6f0fb;--fg:#10243a;--mute:#5a7088;--line:#d5e3f3;--acc:#2f80d6;--acc-fg:#fff;--bad:#c23b3b;--ok:#16803c}
 @media (prefers-color-scheme:dark){:root{--bg:#0d1824;--panel:#14263a;--panel2:#1b3149;--fg:#eaf3fc;--mute:#97aec6;--line:#25405c;--acc:#6db4f5;--acc-fg:#06223e;--bad:#ff9a92;--ok:#5fd68f}}
 :root[data-theme=dark]{--bg:#0d1824;--panel:#14263a;--panel2:#1b3149;--fg:#eaf3fc;--mute:#97aec6;--line:#25405c;--acc:#6db4f5;--acc-fg:#06223e;--bad:#ff9a92;--ok:#5fd68f}
-:root[data-theme=cyberpunk]{--bg:#050509;--panel:#0e0e16;--panel2:#1a1a26;--fg:#e9f7fa;--mute:#8a93a6;--line:#3b3b10;--acc:#fcee0a;--acc-fg:#050509;--bad:#ff2a55;--ok:#00ff9f}
+:root[data-theme=cyberpunk]{--bg:#050509;--panel:#0e0e16;--panel2:#1a1a26;--fg:#e9f7fa;--mute:#8a93a6;--line:#4a1638;--acc:#fcee0a;--acc-fg:#050509;--bad:#ff3b3b;--ok:#00ff9f}
+:root[data-theme=cyberpunk] a,:root[data-theme=cyberpunk] button.link{color:#00f0ff}
+:root[data-theme=cyberpunk] .card{border-left:3px solid #ff2e97}
+:root[data-theme=cyberpunk] .ev.unread{border-left:4px solid #fcee0a}
+:root[data-theme=cyberpunk] h1,:root[data-theme=cyberpunk] h2,:root[data-theme=cyberpunk] h3{color:#ff2e97;text-shadow:0 0 8px #ff2e9766}
+:root[data-theme=cyberpunk] input:focus,:root[data-theme=cyberpunk] select:focus{outline:1px solid #ff2e97;border-color:#ff2e97}
 :root[data-theme=synthwave]{--bg:#160a2b;--panel:#221145;--panel2:#2e1a5e;--fg:#f6ecff;--mute:#b69ee0;--line:#4b2b8c;--acc:#ff4fd8;--acc-fg:#160a2b;--bad:#ff6b8b;--ok:#72f1b8}
 :root[data-theme=matrix]{--bg:#000;--panel:#02130a;--panel2:#04240f;--fg:#a8f5b4;--mute:#4fa862;--line:#0b5a22;--acc:#00ff41;--acc-fg:#000;--bad:#ff5555;--ok:#00ff41}
 :root[data-theme=matrix] body{font-family:ui-monospace,"Cascadia Mono",Consolas,"Courier New",monospace}
@@ -38,6 +43,7 @@ input,select{width:100%;padding:8px 10px;border-radius:10px;border:1px solid var
 .filters{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
 .filters input[type=search]{grid-column:1/-1}
 form{display:grid;gap:8px}
+.feat{display:flex;gap:8px;align-items:flex-start;font-size:.92rem}.feat input{width:auto;margin-top:3px}
 .err{color:var(--bad)}
 table.marks{width:100%;border-collapse:collapse;font-size:.88rem}
 table.marks th,table.marks td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:center;vertical-align:top}
@@ -97,7 +103,8 @@ body.tab .filters{grid-template-columns:repeat(4,1fr)}
   <div id="visitRow" class="row" style="margin-bottom:8px" hidden><span class="mute">Summary for visit:</span><select id="visit" style="width:auto;flex:1"></select></div>
   <div id="list"></div>
 </div>
-<div class="row" style="margin-top:10px"><label class="mute" for="layout">Moodle layout</label><select id="layout" style="width:auto"><option value="normal">Normal</option><option value="compact">Compact</option></select></div>
+<div class="row" style="margin-top:10px"><label class="mute" for="layout">Moodle layout</label><select id="layout" style="width:auto"><option value="normal">Normal (Moodle's own)</option><option value="cozy">Less compact</option><option value="compact">Compact</option><option value="tight">Extra compact</option></select></div>
+<details id="featBox" class="card" style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Moodle page features (turn on or off)</summary><div id="feats" style="display:grid;gap:6px;margin-top:8px"></div></details>
 <div class="row" style="margin-top:10px"><label class="mute" for="theme">Moodle theme (dark mode for the LMS)</label><select id="theme" style="width:auto"><option value="off">Off</option><option value="dark">Dark</option><option value="dim">Dim (softer)</option><option value="cyberpunk">Cyberpunk</option><option value="synthwave">Synthwave</option><option value="matrix">Matrix</option><option value="midnight">Midnight</option><option value="auto">Auto (follow my device)</option></select></div>
 <p class="mute" id="msg"></p>
 <script src="gpa.js"></script><script src="gpa-ui.js"></script>

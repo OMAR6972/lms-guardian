@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LMS Guardian (standalone)
 // @namespace    https://github.com/OMAR6972/lms-guardian
-// @version      0.11.0
+// @version      0.11.1
 // @description  Ain Shams Engineering Moodle: themes, compact layout, phone fixes, not-submitted deadlines, download all files, GPA calculator. Everything stays in your browser.
 // @match        https://lms.eng.asu.edu.eg/*
 // @match        https://eng.asu.edu.eg/*
@@ -52,7 +52,7 @@
   function invertCss(a) {
     return `html{filter:invert(${a}) hue-rotate(180deg)!important;background:#fff!important}
 img,picture,video,canvas,iframe,embed,object,svg image,.userpicture,.icon.navicon,[style*="background-image"]{filter:invert(1) hue-rotate(180deg)!important}
-#lmsg-bell,#lmsg-frame{filter:invert(1) hue-rotate(180deg)!important}
+#lmsg-bell,#lmsg-frame,#lmsg-host{filter:invert(1) hue-rotate(180deg)!important}
 img.icon,.icon img{filter:none!important}
 ::selection{background:#f2b705;color:#000}`;
   }
@@ -184,7 +184,7 @@ hr{border-color:${a}66!important}
   const SKIP = /^(SCRIPT|STYLE|IMG|SVG|PATH|VIDEO|CANVAS|IFRAME|HEAD|META|LINK|BR|HR|NOSCRIPT)$/i;
 
   function fixTree(root, p) {
-    const els = [root, ...root.querySelectorAll("*")].filter((e) => e.nodeType === 1 && !SKIP.test(e.tagName) && !e.closest("#lmsg-bell,#lmsg-frame"));
+    const els = [root, ...root.querySelectorAll("*")].filter((e) => e.nodeType === 1 && !SKIP.test(e.tagName) && !e.closest("#lmsg-bell,#lmsg-frame,#lmsg-host"));
     for (const e of els) { // pass 1: light backgrounds
       const fix = darkenBg(getComputedStyle(e).backgroundColor, p);
       if (fix) { e.style.setProperty("background-color", fix, "important"); touched.add(e); }
@@ -795,7 +795,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   const THEMES = [["off", "Off (normal)"], ["dark", "Dark"], ["dim", "Dim (softer)"], ["cyberpunk", "Cyberpunk"], ["synthwave", "Synthwave"], ["matrix", "Matrix"], ["midnight", "Midnight"], ["auto", "Auto (follow my device)"]];
   const CSS = `:host{all:initial}
 *{box-sizing:border-box}
-.panel{position:fixed;right:18px;bottom:148px;z-index:2147483646;width:min(430px,calc(100vw - 36px));height:min(640px,calc(100vh - 176px));background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:hidden;font:14px system-ui,sans-serif;
+.panel{pointer-events:auto;position:fixed;right:18px;bottom:148px;z-index:2147483646;width:min(430px,calc(100vw - 36px));height:min(640px,calc(100vh - 176px));background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:hidden;font:14px system-ui,sans-serif;
 --bg:#fff;--panel:#fff;--panel2:#eef5fc;--fg:#10243a;--mute:#5b7491;--line:#d5e3f3;--acc:#2f80d6;--acc-fg:#fff;--bad:#b3261e}
 .panel.dark{--bg:#0d1824;--panel:#14263a;--panel2:#1b3149;--fg:#eaf3fc;--mute:#97aec6;--line:#25405c;--acc:#6db4f5;--acc-fg:#06223e;--bad:#ff9a92}
 .panel[hidden]{display:none}
@@ -812,6 +812,7 @@ select{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var
 label{display:block;margin:10px 0 4px;font-weight:600}
 .feats{display:grid;gap:6px}
 .tabs button.gear{flex:0 0 40px}
+.subs{max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 8px}
 .flt{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:6px}.flt select{flex:1 1 150px;min-width:0}
 .bar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:2px 0 8px}
 button#rf{font:inherit;font-size:.82rem;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:3px 8px;cursor:pointer}button#rf:disabled{opacity:.5;cursor:default}
@@ -824,6 +825,8 @@ label.feat input{margin-top:3px}
 .panel.cp .card{border-left:3px solid #ff2e97}.panel.cp .card a{color:#00f0ff}.panel.cp .hd b{color:#fcee0a;text-shadow:0 0 8px #fcee0a66}
 .panel.cp label{color:#ff2e97}.panel.cp label.feat{color:var(--fg)}.panel.cp select:focus{outline:1px solid #ff2e97}`;
   const host = document.createElement("div"); host.id = "lmsg-host";
+  // Covers the screen without catching clicks, so the Dark/Dim themes' colour flip can be undone on it (a zero-size box would not be)
+  host.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:2147483646";
   const sh = host.attachShadow({ mode: "open" });
   const style = document.createElement("style"); style.textContent = CSS;
   const panel = document.createElement("div"); panel.className = "panel"; panel.hidden = true;
@@ -883,9 +886,17 @@ label.feat input{margin-top:3px}
     });
     return out;
   }
+  // "1 day 4 hours remaining" -> +seconds, "Assignment is overdue by: 2 days 3 hours" -> -seconds, else null
+  function remainingSecs(s) {
+    if (!s) return null; const neg = /overdue|late/i.test(s); if (!neg && !/remaining/i.test(s)) return null;
+    const U = { week: 604800, day: 86400, hour: 3600, min: 60, sec: 1 }; let n = 0, hit = false;
+    String(s).replace(/(\d+)\s*(week|day|hour|min|sec)/gi, (_, v, u) => { n += +v * U[u.toLowerCase()]; hit = true; });
+    return hit ? (neg ? -n : n) : null;
+  }
   // An assignment page -> {done, due}
   function readAssign(doc) {
     const info = T().assignInfo(doc.documentElement.outerHTML); let due = info && info.due ? moodleDate(info.due) : null;
+    if (due == null && info) { const r = remainingSecs(info.left); if (r != null) due = Math.round(now() + r); }
     if (due == null) doc.querySelectorAll('[data-region="activity-dates"] div').forEach((d) => { const m = /^due\s*:?\s*(.+)$/i.exec(txt(d)); if (m) due = moodleDate(m[1]); });
     return { done: info ? info.done : null, due };
   }
@@ -918,21 +929,54 @@ label.feat input{margin-top:3px}
     });
     return out;
   }
-  window.LMSG_SA_READ = { moodleDate, readCourses, readCourseActs, readAssign, readQuiz, readOverview, readUserReport };
+  window.LMSG_SA_READ = { remainingSecs, moodleDate, readCourses, readCourseActs, readAssign, readQuiz, readOverview, readUserReport };
 
   // ---------- Deadlines: kept in memory and in this browser, refreshed in the background ----------
   const D = { items: [], at: 0, loading: null, note: "", err: "" };
   const DUE_TTL = 15 * 60, PAST = 45 * 86400;
   let flt = { course: "", kind: "", done: false, late: false };
-  const ready = st.get(["saDue", "saDueFlt", "saGrades"]).then((v) => {
-    if (v.saDue) { D.items = v.saDue.items || []; D.at = v.saDue.at || 0; }
+  // Subjects to follow: all = every subject on your profile, picked = ids you follow (default: your 7 most recently opened)
+  const SUB = { all: [], picked: null, at: 0, loading: null };
+  const ready = st.get(["saDue2", "saDueFlt", "saGrades2", "saSubs"]).then((v) => {
+    if (v.saSubs) { SUB.all = v.saSubs.all || []; SUB.picked = v.saSubs.picked || null; SUB.at = v.saSubs.at || 0; }
+    if (v.saDue2) { D.items = v.saDue2.items || []; D.at = v.saDue2.at || 0; }
     if (v.saDueFlt) flt = { ...flt, ...v.saDueFlt };
-    if (v.saGrades) { G.list = v.saGrades.list || []; G.at = v.saGrades.at || 0; }
+    if (v.saGrades2) { G.list = v.saGrades2.list || []; G.at = v.saGrades2.at || 0; }
   });
+  async function ajax(method, args, ms) {
+    const key = sesskey(); if (!key) throw new Error("no sesskey");
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms || 10000);
+    try {
+      const r = await fetch(`/lib/ajax/service.php?sesskey=${key}&info=${method}`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, signal: ac.signal, body: JSON.stringify([{ index: 0, methodname: method, args }]) });
+      const j = await r.json(); if (!j[0] || j[0].error) throw new Error("no data"); return j[0].data;
+    } finally { clearTimeout(t); }
+  }
+  const pickedSet = () => new Set((SUB.picked || []).map(String));
+  function saveSubs() { return st.set({ saSubs: { all: SUB.all, picked: SUB.picked, at: SUB.at } }); }
+  // Every subject (profile with "View more" opened), refreshed daily. The first time, picks your 7 most recently opened ones.
+  function loadSubs(force) {
+    if (SUB.loading) return SUB.loading;
+    if (!force && SUB.all.length && SUB.picked && now() - SUB.at < 86400) return Promise.resolve();
+    SUB.loading = (async () => {
+      const all = readCourses(html(await get("/user/profile.php?showallcourses=1")));
+      if (!all.length) throw new Error("Couldn't find your subjects on your profile page.");
+      all.sort((a, b) => b.id - a.id); SUB.all = all; SUB.at = now();
+      if (!SUB.picked) {
+        let recent = [];
+        try { const d = await ajax("core_course_get_recent_courses", { limit: 7 }, 10000); recent = (Array.isArray(d) ? d : []).map((c) => String(c.id)); } catch (e) { /* data service not answering */ }
+        recent = recent.filter((id) => all.some((c) => c.id === id));
+        // Top up with your newest subjects when Moodle remembers fewer than 7
+        for (const c of all) { if (recent.length >= 7) break; if (!recent.includes(c.id)) recent.push(c.id); }
+        SUB.picked = recent.slice(0, 7);
+      }
+      await saveSubs();
+    })().finally(() => { SUB.loading = null; });
+    return SUB.loading;
+  }
   async function actionEvents() {
     const key = sesskey(); if (!key) throw new Error("no sesskey");
     const method = "core_calendar_get_action_events_by_timesort";
-    const ac = new AbortController(), t = setTimeout(() => ac.abort(), 8000);
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), 12000);
     try {
       const r = await fetch(`/lib/ajax/service.php?sesskey=${key}&info=${method}`, {
         method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, signal: ac.signal,
@@ -941,14 +985,14 @@ label.feat input{margin-top:3px}
       const j = await r.json(); if (!j[0] || j[0].error) throw new Error("no data");
       return (j[0].data.events || []).filter((e) => e.timesort).map((e) => ({
         cmid: String(e.instance || e.id), kind: e.modulename === "quiz" ? "quiz" : e.modulename || "assign", name: e.name.replace(/\s+(is due|closes|opens)$/i, ""),
-        course: e.course ? e.course.fullname || e.course.shortname : "", url: e.url || (e.action && e.action.url) || "", due: e.timesort, done: false,
+        course: e.course ? e.course.fullname || e.course.shortname : "", cid: e.course ? String(e.course.id) : "", url: e.url || (e.action && e.action.url) || "", due: e.timesort, done: false,
       }));
     } finally { clearTimeout(t); }
   }
   // Reads your courses' pages. Only opens an assignment or quiz when its date is recent or unknown.
   async function scrapeDue(onItem) {
-    const courses = readCourses(html(await get("/user/profile.php")));
-    if (!courses.length) throw new Error("Couldn't find your courses on your profile page.");
+    const pk = pickedSet(), courses = SUB.all.filter((c) => pk.has(c.id));
+    if (!courses.length) throw new Error("No subjects picked. Choose them in ⚙ Settings.");
     const todo = [];
     await pool(courses, 4, async (c) => {
       for (const it of readCourseActs(html(await get("/course/view.php?id=" + c.id)), location.href)) {
@@ -964,16 +1008,17 @@ label.feat input{margin-top:3px}
       if (it.due != null && it.due >= now() - PAST) onItem(it);
     });
   }
-  function saveDue() { return st.set({ saDue: { items: D.items, at: D.at } }); }
+  function saveDue() { return st.set({ saDue2: { items: D.items, at: D.at } }); }
   function loadDue() {
     if (D.loading) return D.loading;
-    D.err = ""; D.note = "Updating…"; paintIfDue();
+    D.err = ""; D.note = "Updating…";
     D.loading = (async () => {
+      await loadSubs();
       const fresh = []; let viaAjax = false;
       try {
-        const dead = (await st.get("saAjaxDead")).saAjaxDead || 0;
+        const dead = (await st.get("saAjaxDead2")).saAjaxDead2 || 0;
         if (Date.now() > dead) { fresh.push(...await actionEvents()); viaAjax = true; }
-      } catch (e) { st.set({ saAjaxDead: Date.now() + 6 * 3600 * 1000 }); }
+      } catch (e) { st.set({ saAjaxDead2: Date.now() + 30 * 60 * 1000 }); }
       if (!viaAjax) {
         let n = 0;
         await scrapeDue((it) => {
@@ -985,13 +1030,15 @@ label.feat input{margin-top:3px}
       }
       D.items = fresh; D.at = now(); D.note = ""; await saveDue();
     })().catch((e) => { D.err = e.message || "Couldn't reach the LMS."; D.note = ""; }).finally(() => { D.loading = null; paintIfDue(); });
+    paintIfDue();
     return D.loading;
   }
   const paintIfDue = () => { if (!panel.hidden && tab === "due") paintDue(); };
   const ICON = { assign: "📝", quiz: "❓" };
   function paintDue() {
-    const t0 = now(), courses = [...new Set(D.items.map((x) => x.course).filter(Boolean))].sort();
-    const shown = D.items.filter((x) => x.due != null && (flt.late || x.due >= t0) && (flt.done || !x.done) && (!flt.course || x.course === flt.course) && (!flt.kind || x.kind === flt.kind)).sort((a, b) => a.due - b.due);
+    const pk = pickedSet(), mine = D.items.filter((x) => !x.cid || pk.has(String(x.cid)));
+    const t0 = now(), courses = [...new Set(mine.map((x) => x.course).filter(Boolean))].sort();
+    const shown = mine.filter((x) => x.due != null && (flt.late || x.due >= t0) && (flt.done || !x.done) && (!flt.course || x.course === flt.course) && (!flt.kind || x.kind === flt.kind)).sort((a, b) => a.due - b.due);
     const old = body.querySelector("#dlist"), scroll = old ? body.scrollTop : 0;
     body.innerHTML = `<div class="flt"><select id="fc"><option value="">All subjects</option>${courses.map((c) => `<option${c === flt.course ? " selected" : ""}>${esc(c)}</option>`).join("")}</select>
 <select id="fk"><option value="">Assignments + quizzes</option><option value="assign"${flt.kind === "assign" ? " selected" : ""}>Assignments</option><option value="quiz"${flt.kind === "quiz" ? " selected" : ""}>Quizzes</option></select>
@@ -1019,20 +1066,26 @@ label.feat input{margin-top:3px}
   const G = { list: [], at: 0, loading: null, note: "", err: "", all: false };
   function loadGrades() {
     if (G.loading) return G.loading;
-    G.err = ""; G.note = "Updating…"; paintIfGrades();
+    G.err = ""; G.note = "Updating…";
     G.loading = (async () => {
-      let subs = readOverview(html(await get("/grade/report/overview/index.php")));
-      if (!subs.length) subs = readCourses(html(await get("/user/profile.php"))).map((c) => ({ ...c, total: "" }));
-      if (!subs.length) throw new Error("Couldn't find your subjects.");
+      await loadSubs();
+      const pk = pickedSet(), names = new Map(SUB.all.map((c) => [c.id, c.name]));
+      let subs = [];
+      try { subs = readOverview(html(await get("/grade/report/overview/index.php"))); } catch (e) { /* use the subject list */ }
+      const tot = new Map(subs.map((s) => [s.id, s.total]));
+      subs = [...pk].map((id) => ({ id, name: names.get(id) || id, total: tot.get(id) || "" }));
+      if (!subs.length) throw new Error("No subjects picked. Choose them in ⚙ Settings.");
       const prev = new Map(G.list.map((s) => [s.id, s]));
       const list = subs.map((s) => ({ ...s, items: (prev.get(s.id) || {}).items || null }));
       G.list = list; let n = 0;
       await pool(list, 4, async (s) => {
-        s.items = readUserReport(html(await get("/grade/report/user/index.php?id=" + s.id)));
+        s.items = readUserReport(html(await get("/grade/report/user/index.php?id=" + s.id))); s.err = false;
         n++; G.note = `Updating… (${n}/${list.length} subjects)`; paintIfGrades();
       });
-      G.at = now(); G.note = ""; await st.set({ saGrades: { list: G.list, at: G.at } });
+      list.forEach((s) => { if (s.items == null) { s.items = []; s.err = true; } });
+      G.at = now(); G.note = ""; await st.set({ saGrades2: { list: G.list, at: G.at } });
     })().catch((e) => { G.err = e.message || "Couldn't reach the LMS."; G.note = ""; }).finally(() => { G.loading = null; paintIfGrades(); });
+    paintIfGrades();
     return G.loading;
   }
   const paintIfGrades = () => { if (!panel.hidden && tab === "grades") paintGrades(); };
@@ -1041,10 +1094,10 @@ label.feat input{margin-top:3px}
     const marked = (i) => i.grade && i.grade !== "-" && !/^\s*$/.test(i.grade);
     body.innerHTML = `<div class="flt"><label class="feat"><input type="checkbox" id="ga"${G.all ? " checked" : ""}><span>Show items with no mark yet</span></label></div>
 <div class="mute bar"><span>${G.loading ? esc(G.note || "Updating…") : G.err ? '<span class="late">' + esc(G.err) + "</span>" : G.at ? "Updated " + ago(G.at) : ""}</span><button id="rf"${G.loading ? " disabled" : ""}>↻ Refresh</button></div>
-<div id="glist">${G.list.length ? G.list.map((s) => {
+<div id="glist">${G.list.length ? G.list.filter((s) => pickedSet().has(String(s.id))).map((s) => {
       const items = (s.items || []).filter((i) => !i.total && (G.all || marked(i))), tot = (s.items || []).find((i) => /^course total$/i.test(i.name));
       const head = tot && marked(tot) ? tot.grade + (tot.max ? " / " + tot.max : "") : s.total && s.total !== "-" ? s.total : "";
-      return `<div class="card"><div class="gh"><b>${esc(s.name)}</b>${head ? `<span class="gt">${esc(head)}</span>` : ""}</div>${s.items == null ? '<div class="mute">Loading…</div>' : items.length ? items.map((i) => `<div class="gr${marked(i) ? "" : " mute"}"><span>${esc(i.name)}</span><span>${esc(i.grade)}${i.max && marked(i) ? " / " + esc(i.max) : ""}</span></div>`).join("") : '<div class="mute">No marks yet.</div>'}<a href="/grade/report/user/index.php?id=${encodeURIComponent(s.id)}">Open on Moodle</a></div>`;
+      return `<div class="card"><div class="gh"><b>${esc(s.name)}</b>${head ? `<span class="gt">${esc(head)}</span>` : ""}</div>${s.items == null ? '<div class="mute">Loading…</div>' : items.length ? items.map((i) => `<div class="gr${marked(i) ? "" : " mute"}"><span>${esc(i.name)}</span><span>${esc(i.grade)}${i.max && marked(i) ? " / " + esc(i.max) : ""}</span></div>`).join("") : (s.err ? '<div class="mute">Couldn\'t read this subject\'s grades.</div>' : '<div class="mute">No marks yet.</div>')}<a href="/grade/report/user/index.php?id=${encodeURIComponent(s.id)}">Open on Moodle</a></div>`;
     }).join("") : G.loading ? '<div class="mute">Reading your marks…</div>' : '<div class="card">No subjects found.</div>'}</div>`;
     body.scrollTop = scroll;
     body.querySelector("#ga").onchange = (e) => { G.all = e.target.checked; paintGrades(); };
@@ -1056,13 +1109,24 @@ label.feat input{margin-top:3px}
   }
   async function showSet() {
     const v = await st.get(["lmsTheme", "lmsLayout", "lmsFeatures"]), tools = T(), lay = tools.layoutOf(v.lmsLayout), f = { ...(v.lmsFeatures || {}) };
-    body.innerHTML = `<label>Moodle theme</label><select id="th">${THEMES.map(([k, n]) => `<option value="${k}"${k === (v.lmsTheme || "off") ? " selected" : ""}>${n}</option>`).join("")}</select>
+    body.innerHTML = `<label>Subjects for Deadlines and Grades</label><div id="subs" class="feats subs"><div class="mute">Loading your subjects…</div></div>
+<label>Moodle theme</label><select id="th">${THEMES.map(([k, n]) => `<option value="${k}"${k === (v.lmsTheme || "off") ? " selected" : ""}>${n}</option>`).join("")}</select>
 <label>Moodle layout</label><select id="ly">${tools.LAYOUTS.map(([k, n]) => `<option value="${k}"${k === lay ? " selected" : ""}>${n}</option>`).join("")}</select>
 <label>Features (turn on or off)</label><div class="feats">${tools.FEATURES.map(([k, n]) => `<label class="feat"><input type="checkbox" data-k="${k}"${f[k] === false ? "" : " checked"}><span>${esc(n)}</span></label>`).join("")}</div>
 <div class="card mute" style="margin-top:14px">This add-on reads pages you can already see and saves your choices in this browser only. It never sends anything anywhere and never changes or submits anything on Moodle or the SIS.</div>`;
     body.querySelector("#th").onchange = (e) => { st.set({ lmsTheme: e.target.value }); paintTheme(e.target.value); };
     body.querySelector("#ly").onchange = (e) => st.set({ lmsLayout: e.target.value });
-    body.querySelectorAll(".feats input").forEach((i) => i.onchange = () => { f[i.dataset.k] = i.checked; st.set({ lmsFeatures: f }); });
+    body.querySelectorAll(".feats input[data-k]").forEach((i) => i.onchange = () => { f[i.dataset.k] = i.checked; st.set({ lmsFeatures: f }); });
+    const box = body.querySelector("#subs");
+    try { await ready; await loadSubs(); } catch (e) { box.innerHTML = `<div class="late">${esc(e.message || "Couldn't load your subjects.")}</div>`; return; }
+    if (tab !== "set" || !body.contains(box)) return;
+    const pk = pickedSet(), list = SUB.all.slice().sort((x, y) => (pk.has(y.id) - pk.has(x.id)) || (y.id - x.id));
+    box.innerHTML = `<div class="mute">Picked ${pk.size} of ${SUB.all.length}. Deadlines and Grades only show these.</div>` + list.map((c) => `<label class="feat"><input type="checkbox" data-s="${esc(c.id)}"${pk.has(c.id) ? " checked" : ""}><span>${esc(c.name)}</span></label>`).join("");
+    box.querySelectorAll("input[data-s]").forEach((i) => i.onchange = async () => {
+      const set = pickedSet(); i.checked ? set.add(i.dataset.s) : set.delete(i.dataset.s);
+      SUB.picked = [...set]; D.at = 0; G.at = 0; await saveSubs(); await st.set({ saDue2: { items: D.items, at: 0 }, saGrades2: { list: G.list, at: 0 } });
+      box.querySelector(".mute").textContent = `Picked ${set.size} of ${SUB.all.length}. Deadlines and Grades only show these.`;
+    });
   }
   async function showGpa() {
     body.innerHTML = "";

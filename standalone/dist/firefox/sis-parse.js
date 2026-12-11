@@ -86,5 +86,5 @@ function parseFinals(html) {
   return out;
 }
 
-window.LMSG_SIS = { parseMyCourses, parseFinals, profileUrl, looksLoggedOut };
+window.LMSG_SIS = { parseMyCourses, parseFinals, profileUrl, looksLoggedOut, blockedByFees };
 })();

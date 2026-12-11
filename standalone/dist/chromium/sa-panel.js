@@ -352,8 +352,8 @@ label.feat input{margin-top:3px}
       sis: async () => {
         const v = await st.get(["sisFinals", "sisCourses", "sisProfile", "sisAt"]);
         if (!v.sisFinals || !Object.keys(v.sisFinals).length)
-          return { hint: v.sisProfile ? "No grades saved yet. Open your SIS profile page (while logged in) once, then come back and press the button." : "To fill this from your SIS: log in to the SIS (eng.asu.edu.eg) and open your profile page once. It is saved here automatically." };
-        return { finals: v.sisFinals, courses: v.sisCourses, hint: `SIS grades saved ${new Date(v.sisAt).toLocaleDateString()} (${Object.keys(v.sisFinals).length} subjects). Open your SIS profile again to refresh. This term's subjects come in empty so you can try grades.` };
+          return { hint: "To fill this from your SIS: log in to the SIS (eng.asu.edu.eg). Your grades are read automatically, or press the 🛡️ button there → “Read my grades now”. Then come back and press this button." };
+        return { finals: v.sisFinals, courses: v.sisCourses, hint: `SIS grades saved ${new Date(v.sisAt).toLocaleDateString()} (${Object.keys(v.sisFinals).length} subjects). To refresh, press 🛡️ → “Read my grades now” on the SIS. This term's subjects come in empty so you can try grades.` };
       },
     });
   }

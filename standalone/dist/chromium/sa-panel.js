@@ -36,6 +36,9 @@ button#rf{font:inherit;font-size:.82rem;color:var(--fg);background:var(--panel);
 .gr{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-top:1px dashed var(--line);font-size:.92rem}.gr span:last-child{white-space:nowrap;font-weight:600}
 label.feat{display:flex;gap:8px;align-items:flex-start;margin:0;font-weight:400}
 label.feat input{margin-top:3px}
+.nr{padding:6px 0 4px;border-top:1px dashed var(--line)}.nr:first-of-type{margin-top:4px}.nr a{color:var(--acc);text-decoration:none}.nr a:hover{text-decoration:underline}
+.chip{display:inline-block;background:#e5243b;color:#fff;font:700 10px/16px system-ui;padding:0 6px;border-radius:8px;vertical-align:1px}
+button.sm{font:inherit;font-size:.82rem;color:var(--fg);background:none;border:0;text-decoration:underline;cursor:pointer;padding:3px 4px}
 .panel.cp{--bg:#050509;--panel:#0e0e16;--panel2:#1a1a26;--fg:#e9f7fa;--mute:#8a93a6;--line:#4a1638;--acc:#fcee0a;--acc-fg:#050509;--bad:#ff3b3b;border-color:#ff2e97;box-shadow:0 0 22px #ff2e9744}
 .panel.cp .card{border-left:3px solid #ff2e97}.panel.cp .card a{color:#00f0ff}.panel.cp .hd b{color:#fcee0a;text-shadow:0 0 8px #fcee0a66}
 .panel.cp label{color:#ff2e97}.panel.cp label.feat{color:var(--fg)}.panel.cp select:focus{outline:1px solid #ff2e97}`;
@@ -46,7 +49,7 @@ label.feat input{margin-top:3px}
   const style = document.createElement("style"); style.textContent = CSS;
   const panel = document.createElement("div"); panel.className = "panel"; panel.hidden = true;
   panel.innerHTML = `<div class="hd"><b>🛡️ LMS Guardian</b><button data-x title="Close">✕</button></div>
-<div class="tabs"><button data-t="due" aria-pressed="true">Deadlines</button><button data-t="grades" aria-pressed="false">Grades</button><button data-t="gpa" aria-pressed="false">GPA</button><button data-t="set" aria-pressed="false" title="Settings" class="gear">⚙</button></div><div class="body"></div>`;
+<div class="tabs"><button data-t="due" aria-pressed="true">Deadlines</button><button data-t="new" aria-pressed="false">New</button><button data-t="grades" aria-pressed="false">Grades</button><button data-t="gpa" aria-pressed="false">GPA</button><button data-t="set" aria-pressed="false" title="Settings" class="gear">⚙</button></div><div class="body"></div>`;
   sh.append(style, panel);
   const body = panel.querySelector(".body");
   let tab = "due";
@@ -144,7 +147,47 @@ label.feat input{margin-top:3px}
     });
     return out;
   }
-  window.LMSG_SA_READ = { remainingSecs, moodleDate, readCourses, readCourseActs, readAssign, readQuiz, readOverview, readUserReport };
+  // Everything on a course page (files, folders, links, assignments, quizzes…): [{id, kind, name, url, sec}]
+  function readCourseAll(doc, base) {
+    const out = [];
+    doc.querySelectorAll("li.activity").forEach((li) => {
+      const a = li.querySelector("a.aalink, .activityname a, .activityinstance a, a[href*='/mod/']"); if (!a) return;
+      const kind = (/modtype_(\w+)/.exec(li.className) || [])[1] || "other"; if (kind === "label") return;
+      const url = new URL(a.getAttribute("href"), base).href, id = (/module-(\d+)/.exec(li.id || "") || [])[1] || T().cmidOf(url) || url;
+      const sec = li.closest("li.section, .course-section"), h = sec && sec.querySelector(".sectionname, .course-section-header h3, h3");
+      const ne = (li.querySelector(".instancename, .activityname") || a).cloneNode(true); ne.querySelectorAll(".lmsg-dl,.lmsg-badge").forEach((x) => x.remove());
+      const name = txt(ne).replace(/\s+(File|Folder|URL|Page|Assignment|Quiz|Forum)$/i, "");
+      out.push({ id: String(id), kind, name, url, sec: (sec && sec.getAttribute("data-sectionname")) || txt(h) || "" });
+    });
+    return out;
+  }
+  // File names inside a folder page
+  function readFolderFiles(doc) {
+    const n = new Set();
+    doc.querySelectorAll('a[href*="pluginfile.php"]').forEach((a) => {
+      const f = txt(a) || decodeURIComponent((a.getAttribute("href") || "").split("?")[0].split("/").pop() || ""); if (f) n.add(f);
+    });
+    return [...n];
+  }
+  // Compares a subject's page now with how it looked last time.
+  // old: {acts:{id:name}, files:{folderId:[names]}} or null (first look: just remember it, report nothing).
+  // files: {folderId:[names]} read now (a folder missing here keeps its old list).
+  function diffSnap(old, acts, files) {
+    const snap = { acts: {}, files: { ...((old && old.files) || {}) } }, added = [];
+    for (const a of acts) {
+      snap.acts[a.id] = a.name;
+      if (old && !(a.id in old.acts)) added.push({ key: a.id, kind: a.kind, name: a.name, url: a.url, sec: a.sec });
+    }
+    for (const a of acts) {
+      if (a.kind !== "folder" || !files || !files[a.id]) continue;
+      const before = old && old.files && old.files[a.id];
+      if (old && before && a.id in old.acts) for (const f of files[a.id]) if (!before.includes(f)) added.push({ key: a.id + "/" + f, kind: "file", name: f, url: a.url, sec: a.sec, folder: a.name });
+      snap.files[a.id] = files[a.id];
+    }
+    for (const k of Object.keys(snap.files)) if (!(k in snap.acts)) delete snap.files[k];
+    return { snap, added };
+  }
+  window.LMSG_SA_READ = { remainingSecs, moodleDate, readCourses, readCourseActs, readAssign, readQuiz, readOverview, readUserReport, readCourseAll, readFolderFiles, diffSnap };
 
   // ---------- Deadlines: kept in memory and in this browser, refreshed in the background ----------
   const D = { items: [], at: 0, loading: null, note: "", err: "" };
@@ -322,25 +365,118 @@ label.feat input{margin-top:3px}
     await ready;
     if (!G.loading && now() - G.at > DUE_TTL) loadGrades(); else paintGrades();
   }
+  // ---------- New uploads: each subject's page is compared with how it looked last time ----------
+  const NEW_TTL = 30 * 60, NEW_KEEP = 14 * 86400;
+  const N = { items: [], at: 0, seen: 0, snap: {}, loading: null, note: "", err: "" };
+  const newReady = st.get(["saNew", "saSnap"]).then((v) => {
+    if (v.saNew) { N.items = v.saNew.items || []; N.at = v.saNew.at || 0; N.seen = v.saNew.seen || 0; }
+    N.snap = v.saSnap || {};
+  });
+  let featOn = (k) => true;
+  st.get("lmsFeatures").then((v) => { const f = v.lmsFeatures || {}; featOn = (k) => f[k] !== false; });
+  function saveNew() {
+    const cut = now() - NEW_KEEP; N.items = N.items.filter((x) => x.at > cut);
+    return st.set({ saNew: { items: N.items, at: N.at, seen: N.seen }, saSnap: N.snap });
+  }
+  // Takes a subject as it looks now, remembers it, and adds whatever is new to the list.
+  function takeSnap(c, acts, files) {
+    const { snap, added } = diffSnap(N.snap[c.id] || null, acts, files);
+    N.snap[c.id] = { ...snap, at: now() };
+    const have = new Set(N.items.map((x) => x.cid + "|" + x.key));
+    for (const a of added) if (!have.has(c.id + "|" + a.key)) N.items.unshift({ ...a, cid: c.id, course: c.name, at: now() });
+    return added.length;
+  }
+  function loadNew() {
+    if (N.loading) return N.loading;
+    N.err = ""; N.note = "Checking…";
+    N.loading = (async () => {
+      await newReady; await loadSubs();
+      const pk = pickedSet(), courses = SUB.all.filter((c) => pk.has(c.id));
+      if (!courses.length) throw new Error("No subjects picked. Choose them in ⚙ Settings.");
+      let n = 0;
+      await pool(courses, 3, async (c) => {
+        const acts = readCourseAll(html(await get("/course/view.php?id=" + c.id)), location.href), files = {};
+        await pool(acts.filter((a) => a.kind === "folder"), 3, async (a) => { files[a.id] = readFolderFiles(html(await get(a.url))); });
+        takeSnap(c, acts, files);
+        n++; N.note = `Checking… (${n}/${courses.length} subjects)`; paintIfNew();
+      });
+      N.at = now(); N.note = ""; await saveNew();
+    })().catch((e) => { N.err = e.message || "Couldn't reach the LMS."; N.note = ""; }).finally(() => { N.loading = null; paintIfNew(); paintCount(); });
+    paintIfNew();
+    return N.loading;
+  }
+  const unseen = () => { const pk = pickedSet(); return N.items.filter((x) => x.at > N.seen && pk.has(String(x.cid))).length; };
+  const paintIfNew = () => { if (!panel.hidden && tab === "new") paintNew(); };
+  const KIND = { resource: "📄", file: "📄", folder: "📁", url: "🔗", assign: "📝", quiz: "❓", page: "📃", forum: "💬", book: "📘", lesson: "📘" };
+  function paintNew() {
+    const pk = pickedSet(), mine = N.items.filter((x) => pk.has(String(x.cid))), watched = [...pk].filter((id) => N.snap[id]).length;
+    const groups = new Map(); for (const x of mine) { if (!groups.has(x.course)) groups.set(x.course, []); groups.get(x.course).push(x); }
+    const scroll = body.querySelector("#nlist") ? body.scrollTop : 0;
+    body.innerHTML = `<div class="mute bar"><span>${N.loading ? esc(N.note || "Checking…") : N.err ? '<span class="late">' + esc(N.err) + "</span>" : N.at ? "Checked " + ago(N.at) : ""}</span><span>${mine.length ? '<button id="nc" class="sm">Clear</button> ' : ""}<button id="rf"${N.loading ? " disabled" : ""}>↻ Check now</button></span></div>
+<div id="nlist">${mine.length ? [...groups].map(([course, xs]) => `<div class="card"><b>${esc(course)}</b>${xs.map((x) => {
+      const u = safe(x.url), where = x.folder ? "in folder " + x.folder : x.sec;
+      return `<div class="nr${x.at > N.seen ? " fresh" : ""}"><div>${x.at > N.seen ? '<span class="chip">NEW</span> ' : ""}${KIND[x.kind] || "📌"} ${u ? `<a href="${esc(u)}">${esc(x.name)}</a>` : esc(x.name)}</div><div class="mute">${esc(where || "")}${where ? " · " : ""}found ${esc(ago(x.at))}</div></div>`;
+    }).join("")}</div>`).join("")
+      : N.loading && !watched ? '<div class="mute">Taking a first look at your subjects…</div>'
+      : watched ? `<div class="card">Nothing new in the last 14 days.<div class="mute">Watching your ${watched} subjects. Anything the doctors add (files, folders, files inside a folder, assignments, quizzes) shows up here.</div></div>`
+      : '<div class="card">Not watching yet. Press ↻ Check now.</div>'}</div>
+${mine.length || watched ? `<div class="mute" style="margin-top:6px">Checks every 30 minutes while you use the LMS. The first check only remembers how your subjects look, so new uploads show up from then on.</div>` : ""}`;
+    body.scrollTop = scroll;
+    body.querySelector("#rf").onclick = () => loadNew();
+    const nc = body.querySelector("#nc"); if (nc) nc.onclick = async () => { N.items = N.items.filter((x) => !pk.has(String(x.cid))); await saveNew(); paintNew(); paintCount(); };
+  }
+  async function showNew() {
+    await newReady;
+    if (!N.loading && now() - N.at > NEW_TTL) loadNew(); else paintNew();
+    // Opening this tab counts as seeing what's listed
+    if (unseen()) { N.seen = now(); await saveNew(); paintCount(); }
+  }
+  // Red count on the 🛡️ button and on the New tab
+  function paintCount() {
+    const n = featOn("newWatch") ? unseen() : 0, tb = panel.querySelector('.tabs button[data-t="new"]');
+    if (tb) tb.textContent = n ? `New (${n})` : "New";
+    let dot = bell.querySelector(".lmsg-count");
+    if (!n) { if (dot) dot.remove(); return; }
+    if (!dot) { dot = document.createElement("span"); dot.className = "lmsg-count"; dot.style.cssText = "position:absolute;top:-4px;right:-4px;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:#e5243b;color:#fff;font:700 12px/22px system-ui;text-align:center;box-shadow:0 0 0 2px #fff"; bell.append(dot); }
+    dot.textContent = n > 99 ? "99+" : String(n);
+  }
+  // On a subject page: compare it right away and tag what's new with a NEW mark
+  async function markCoursePage() {
+    const m = /\/course\/view\.php\?(?:.*&)?id=(\d+)/.exec(location.pathname + location.search); if (!m || !featOn("newWatch")) return;
+    await newReady; await ready;
+    const cid = m[1], c = SUB.all.find((x) => x.id === cid) || { id: cid, name: txt(document.querySelector(".page-header-headings h1, h1")) || cid };
+    if (takeSnap(c, readCourseAll(document, location.href), null)) await saveNew(); else await st.set({ saSnap: N.snap });
+    const cut = now() - 7 * 86400, mark = new Map();
+    for (const x of N.items) if (x.cid === cid && x.at > cut) { const id = x.kind === "file" ? x.key.split("/")[0] : x.key; mark.set(id, (mark.get(id) || 0) + 1); }
+    mark.forEach((k, id) => {
+      const li = document.getElementById("module-" + id); if (!li || li.querySelector(".lmsg-new")) return;
+      const at = li.querySelector(".activityname, .instancename, a.aalink"); if (!at) return;
+      const b = document.createElement("span"); b.className = "lmsg-badge lmsg-new";
+      b.style.cssText = "background:#e5243b;color:#fff;border-color:#e5243b";
+      b.textContent = li.classList.contains("modtype_folder") && k ? `NEW · ${k} file${k > 1 ? "s" : ""}` : "NEW";
+      at.after(b);
+    });
+    paintCount();
+  }
   async function showSet() {
     const v = await st.get(["lmsTheme", "lmsLayout", "lmsFeatures"]), tools = T(), lay = tools.layoutOf(v.lmsLayout), f = { ...(v.lmsFeatures || {}) };
-    body.innerHTML = `<label>Subjects for Deadlines and Grades</label><div id="subs" class="feats subs"><div class="mute">Loading your subjects…</div></div>
+    body.innerHTML = `<label>Subjects for Deadlines, New and Grades</label><div id="subs" class="feats subs"><div class="mute">Loading your subjects…</div></div>
 <label>Moodle theme</label><select id="th">${THEMES.map(([k, n]) => `<option value="${k}"${k === (v.lmsTheme || "off") ? " selected" : ""}>${n}</option>`).join("")}</select>
 <label>Moodle layout</label><select id="ly">${tools.LAYOUTS.map(([k, n]) => `<option value="${k}"${k === lay ? " selected" : ""}>${n}</option>`).join("")}</select>
-<label>Features (turn on or off)</label><div class="feats">${tools.FEATURES.map(([k, n]) => `<label class="feat"><input type="checkbox" data-k="${k}"${f[k] === false ? "" : " checked"}><span>${esc(n)}</span></label>`).join("")}</div>
+<label>Features (turn on or off)</label><div class="feats">${tools.FEATURES.concat([["newWatch", "Watch my subjects for new uploads (New tab and NEW marks)"]]).map(([k, n]) => `<label class="feat"><input type="checkbox" data-k="${k}"${f[k] === false ? "" : " checked"}><span>${esc(n)}</span></label>`).join("")}</div>
 <div class="card mute" style="margin-top:14px">This add-on reads pages you can already see and saves your choices in this browser only. It never sends anything anywhere and never changes or submits anything on Moodle or the SIS.</div>`;
     body.querySelector("#th").onchange = (e) => { st.set({ lmsTheme: e.target.value }); paintTheme(e.target.value); };
     body.querySelector("#ly").onchange = (e) => st.set({ lmsLayout: e.target.value });
-    body.querySelectorAll(".feats input[data-k]").forEach((i) => i.onchange = () => { f[i.dataset.k] = i.checked; st.set({ lmsFeatures: f }); });
+    body.querySelectorAll(".feats input[data-k]").forEach((i) => i.onchange = () => { f[i.dataset.k] = i.checked; st.set({ lmsFeatures: f }); featOn = (k) => f[k] !== false; paintCount(); });
     const box = body.querySelector("#subs");
     try { await ready; await loadSubs(); } catch (e) { box.innerHTML = `<div class="late">${esc(e.message || "Couldn't load your subjects.")}</div>`; return; }
     if (tab !== "set" || !body.contains(box)) return;
     const pk = pickedSet(), list = SUB.all.slice().sort((x, y) => (pk.has(y.id) - pk.has(x.id)) || (y.id - x.id));
-    box.innerHTML = `<div class="mute">Picked ${pk.size} of ${SUB.all.length}. Deadlines and Grades only show these.</div>` + list.map((c) => `<label class="feat"><input type="checkbox" data-s="${esc(c.id)}"${pk.has(c.id) ? " checked" : ""}><span>${esc(c.name)}</span></label>`).join("");
+    box.innerHTML = `<div class="mute">Picked ${pk.size} of ${SUB.all.length}. Deadlines, New and Grades only show these.</div>` + list.map((c) => `<label class="feat"><input type="checkbox" data-s="${esc(c.id)}"${pk.has(c.id) ? " checked" : ""}><span>${esc(c.name)}</span></label>`).join("");
     box.querySelectorAll("input[data-s]").forEach((i) => i.onchange = async () => {
       const set = pickedSet(); i.checked ? set.add(i.dataset.s) : set.delete(i.dataset.s);
-      SUB.picked = [...set]; D.at = 0; G.at = 0; await saveSubs(); await st.set({ saDue2: { items: D.items, at: 0 }, saGrades2: { list: G.list, at: 0 } });
-      box.querySelector(".mute").textContent = `Picked ${set.size} of ${SUB.all.length}. Deadlines and Grades only show these.`;
+      SUB.picked = [...set]; D.at = 0; G.at = 0; N.at = 0; paintCount(); await saveSubs(); await st.set({ saDue2: { items: D.items, at: 0 }, saGrades2: { list: G.list, at: 0 } });
+      box.querySelector(".mute").textContent = `Picked ${set.size} of ${SUB.all.length}. Deadlines, New and Grades only show these.`;
     });
   }
   async function showGpa() {
@@ -364,7 +500,7 @@ label.feat input{margin-top:3px}
   }
   function render() {
     panel.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.t === tab));
-    ({ due: showDue, grades: showGrades, gpa: showGpa, set: showSet }[tab] || showDue)();
+    ({ due: showDue, new: showNew, grades: showGrades, gpa: showGpa, set: showSet }[tab] || showDue)();
   }
   panel.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => { tab = b.dataset.t; render(); });
   panel.querySelector("[data-x]").onclick = () => { panel.hidden = true; };
@@ -372,8 +508,14 @@ label.feat input{margin-top:3px}
 
   const bell = document.createElement("button");
   bell.id = "lmsg-bell"; bell.textContent = "🛡️"; bell.setAttribute("aria-label", "LMS Guardian");
-  bell.style.cssText = "position:fixed;right:18px;bottom:84px;z-index:2147483646;width:54px;height:54px;border-radius:50%;border:0;background:#2f80d6;color:#fff;font:700 22px system-ui;cursor:pointer;box-shadow:0 3px 12px rgba(0,0,0,.3)";
+  bell.style.cssText = "position:fixed;overflow:visible;right:18px;bottom:84px;z-index:2147483646;width:54px;height:54px;border-radius:50%;border:0;background:#2f80d6;color:#fff;font:700 22px system-ui;cursor:pointer;box-shadow:0 3px 12px rgba(0,0,0,.3)";
   bell.onclick = () => { panel.hidden = !panel.hidden; if (!panel.hidden) render(); };
   document.body.append(host, bell);
   st.get("lmsTheme").then((v) => paintTheme(v.lmsTheme || "off"));
+  // Quietly check for new uploads (every 30 minutes at most) and mark new things on a subject page
+  Promise.all([newReady, ready, st.get("lmsFeatures")]).then(async () => {
+    paintCount();
+    try { await markCoursePage(); } catch (e) { /* page not as expected */ }
+    if (featOn("newWatch") && sesskey() && now() - N.at > NEW_TTL) setTimeout(() => { if (!N.loading) loadNew(); }, 4000);
+  });
 })();

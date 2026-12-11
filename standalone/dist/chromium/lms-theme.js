@@ -23,7 +23,7 @@
   function invertCss(a) {
     return `html{filter:invert(${a}) hue-rotate(180deg)!important;background:#fff!important}
 img,picture,video,canvas,iframe,embed,object,svg image,.userpicture,.icon.navicon,[style*="background-image"]{filter:invert(1) hue-rotate(180deg)!important}
-#lmsg-bell,#lmsg-frame{filter:invert(1) hue-rotate(180deg)!important}
+#lmsg-bell,#lmsg-frame,#lmsg-host{filter:invert(1) hue-rotate(180deg)!important}
 img.icon,.icon img{filter:none!important}
 ::selection{background:#f2b705;color:#000}`;
   }
@@ -155,7 +155,7 @@ hr{border-color:${a}66!important}
   const SKIP = /^(SCRIPT|STYLE|IMG|SVG|PATH|VIDEO|CANVAS|IFRAME|HEAD|META|LINK|BR|HR|NOSCRIPT)$/i;
 
   function fixTree(root, p) {
-    const els = [root, ...root.querySelectorAll("*")].filter((e) => e.nodeType === 1 && !SKIP.test(e.tagName) && !e.closest("#lmsg-bell,#lmsg-frame"));
+    const els = [root, ...root.querySelectorAll("*")].filter((e) => e.nodeType === 1 && !SKIP.test(e.tagName) && !e.closest("#lmsg-bell,#lmsg-frame,#lmsg-host"));
     for (const e of els) { // pass 1: light backgrounds
       const fix = darkenBg(getComputedStyle(e).backgroundColor, p);
       if (fix) { e.style.setProperty("background-color", fix, "important"); touched.add(e); }

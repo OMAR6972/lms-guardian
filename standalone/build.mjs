@@ -14,8 +14,8 @@ const lib = rd(path.join(ext, "lib.js"));
 const a = lib.indexOf("export const SIS"), b = lib.indexOf("// ---------- SIS bookkeeping");
 if (a < 0 || b < a) throw new Error("lib.js layout changed: cannot cut the SIS readers");
 const sisParse = "(function(){\n" + lib.slice(a, b).replace(/^export /gm, "") +
-  "\nwindow.LMSG_SIS = { parseMyCourses, parseFinals, profileUrl, looksLoggedOut };\n})();\n";
-for (const n of ["parseMyCourses", "parseFinals", "profileUrl", "looksLoggedOut"]) if (!sisParse.includes("function " + n)) throw new Error("missing " + n);
+  "\nwindow.LMSG_SIS = { parseMyCourses, parseFinals, profileUrl, looksLoggedOut, blockedByFees };\n})();\n";
+for (const n of ["parseMyCourses", "parseFinals", "profileUrl", "looksLoggedOut", "blockedByFees"]) if (!sisParse.includes("function " + n)) throw new Error("missing " + n);
 
 const shared = ["lms-theme.js", "jszip.min.js", "gpa.js", "gpa-ui.js", "lms-tools.js"].map((f) => [f, path.join(ext, f)])
   .concat([["sa-panel.js", path.join(src, "sa-panel.js")], ["sa-sis.js", path.join(src, "sa-sis.js")]]);
@@ -44,7 +44,7 @@ const shim = `
   const ready = (f) => (document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", f) : f());
 `;
 const lmsPart = ["lms-theme.js"].map(body).join("\n") + "\n  ready(() => {\n" + ["jszip.min.js", "gpa.js", "gpa-ui.js", "lms-tools.js", "sa-panel.js"].map(body).join("\n;\n") + "\n  });\n";
-const sisPart = "  ready(() => {\n" + ["sis-parse.js", "sa-sis.js"].map(body).join("\n;\n") + "\n  });\n";
+const sisPart = "  ready(() => {\n" + ["sis-parse.js", "gpa.js", "gpa-ui.js", "sa-sis.js"].map(body).join("\n;\n") + "\n  });\n";
 const header = `// ==UserScript==
 // @name         LMS Guardian (standalone)
 // @namespace    https://github.com/OMAR6972/lms-guardian

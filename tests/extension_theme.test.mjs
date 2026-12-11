@@ -31,6 +31,10 @@ assert.equal(darkenBg("rgb(252, 238, 10)", cy), null, "vivid accent colours: unt
 assert.equal(needsLightText("rgb(33, 37, 41)", "rgb(14, 14, 22)"), true, "dark text on a dark background");
 assert.equal(needsLightText("rgb(5, 5, 9)", "rgb(252, 238, 10)"), false, "dark text on a bright button stays");
 assert.equal(needsLightText("rgb(233, 247, 250)", "rgb(14, 14, 22)"), false, "light text is fine");
+assert.equal(needsLightText("rgb(255, 46, 151)", "rgb(5, 5, 9)"), false, "vivid pink text is kept, not turned white");
+assert.equal(PALETTES.cyberpunk.a3, "#ff2e97", "cyberpunk has its third colour (pink)");
+assert.ok(themeCss("cyberpunk").includes("#ff2e97"), "cyberpunk CSS uses the pink");
+assert.ok(!themeCss("midnight").includes("#ff2e97"), "other themes are unchanged");
 for (const n of ["cyberpunk", "synthwave", "matrix", "midnight"]) {
   const css = themeCss(n);
   assert.ok(/#page-header[^{]*\{background:transparent/.test(css), n + ": header, tabs and sections are transparent (no stacked boxes)");

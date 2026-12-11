@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LMS Guardian (standalone)
 // @namespace    https://github.com/OMAR6972/lms-guardian
-// @version      0.9.0
+// @version      0.10.0
 // @description  Ain Shams Engineering Moodle: themes, compact layout, phone fixes, not-submitted deadlines, download all files, GPA calculator. Everything stays in your browser.
 // @match        https://lms.eng.asu.edu.eg/*
 // @match        https://eng.asu.edu.eg/*
@@ -38,7 +38,8 @@
   // Colour themes recolour Moodle directly. bg page, pn panels/nav, p2 inputs/hover, tx text, mu muted text,
   // ln borders, ac links, hd headings, bt text on buttons, ok/bad status colours.
   const PALETTES = {
-    cyberpunk: { bg: "#050509", pn: "#0e0e16", p2: "#1a1a26", tx: "#e9f7fa", mu: "#8a93a6", ln: "#3b3b10", ac: "#00f0ff", hd: "#fcee0a", bt: "#050509", btbg: "#fcee0a", ok: "#00ff9f", bad: "#ff2a55",
+    // Cyberpunk uses three neon colours: yellow (titles, main buttons), cyan (links, icons) and pink (a3: section titles, borders, active tabs, focus, hover).
+    cyberpunk: { bg: "#050509", pn: "#0e0e16", p2: "#1a1a26", tx: "#e9f7fa", mu: "#8a93a6", ln: "#4a1638", ac: "#00f0ff", hd: "#fcee0a", a3: "#ff2e97", bt: "#050509", btbg: "#fcee0a", ok: "#00ff9f", bad: "#ff3b3b",
       font: '"Rajdhani","Bahnschrift","Segoe UI Semibold","Segoe UI",system-ui,sans-serif', caps: true, cut: true, glow: "#fcee0a" },
     synthwave: { bg: "#160a2b", pn: "#221145", p2: "#2e1a5e", tx: "#f6ecff", mu: "#b69ee0", ln: "#4b2b8c", ac: "#36f9f6", hd: "#ff7edb", bt: "#160a2b", btbg: "#ff4fd8", ok: "#72f1b8", bad: "#ff6b8b", glow: "#ff4fd8", caps: false },
     matrix: { bg: "#000000", pn: "#02130a", p2: "#04240f", tx: "#a8f5b4", mu: "#4fa862", ln: "#0b5a22", ac: "#00ff41", hd: "#39ff6e", bt: "#000000", btbg: "#00ff41", ok: "#00ff41", bad: "#ff5555",
@@ -99,7 +100,36 @@ img.icon,.icon img{filter:invert(1) brightness(1.6)!important}
 .activityiconcontainer .icon{color:inherit}
 ::selection{background:${p.hd};color:${p.bg}}
 .tox-edit-area__iframe{filter:invert(.92) hue-rotate(180deg)!important}
-body,button,input,select,textarea{${font}}`;
+#lmsg-zip{background:${p.btbg}!important;color:${p.bt}!important;border-color:${p.btbg}!important;${cut}}
+.lmsg-dl{background:transparent!important;border-color:${p.ac}!important;color:${p.ac}!important}.lmsg-dl:hover{background:${p.ac}!important;color:${p.bg}!important}
+body,button,input,select,textarea{${font}}${p.a3 ? thirdCss(p) : ""}`;
+  }
+
+  // Extra rules for palettes with a third colour (Cyberpunk's pink). Other palettes do not get these.
+  function thirdCss(p) {
+    const a = p.a3;
+    return `
+*{scrollbar-color:${a} ${p.bg}}
+h3,h4,h5,h6,.h3,.h4,.h5,.sectionname,.sectionname a,.course-section-header h3,.course-section-header h3 a,.block .card-title,.card-title{color:${a}!important;text-shadow:0 0 8px ${a}66!important}
+.course-section,li.section.main{border-left:2px solid ${a}!important;padding-left:8px!important}
+.course-section-header{border-bottom:1px solid ${a}55!important}
+.card,.activity-item,.block{border-left:3px solid ${a}!important}
+.activity-item:hover,.card:hover,.courseindex .courseindex-item:hover{box-shadow:0 0 0 1px ${a}88,0 0 14px ${a}40!important}
+.sectionname a:not(.btn):not(.dropdown-item),.course-section-header h3 a:not(.btn):not(.dropdown-item),.courseindex .courseindex-section-title a:not(.btn):not(.dropdown-item),.courseindex .courseindex-item.pageitem{color:${a}!important}
+.lmsg-dl{border-color:${a}!important;color:${a}!important}.lmsg-dl:hover{background:${a}!important;color:${p.bg}!important}
+.nav-tabs .nav-link.active,.nav-tabs .nav-item.show .nav-link,.secondary-navigation .nav-link.active,.moremenu .nav-link.active{color:${a}!important;border-bottom:2px solid ${a}!important;text-shadow:0 0 6px ${a}88!important}
+.primary-navigation .nav-link.active,.navbar .nav-link.active{border-bottom:2px solid ${a}!important}
+.navbar,.primary-navigation,.fixed-top{border-bottom:1px solid ${a}!important;box-shadow:0 1px 12px ${a}33!important}
+.form-control:focus,input:focus,select:focus,textarea:focus{border-color:${a}!important;box-shadow:0 0 0 .15rem ${a}55!important}
+.btn-secondary,.btn-outline-secondary,.btn-light,.btn-outline-primary,.btn-default{border-color:${a}!important}
+.btn-secondary:hover,.btn-outline-secondary:hover,.btn-light:hover,.btn-outline-primary:hover,.btn-default:hover{background:${a}!important;color:${p.bg}!important}
+.badge,.badge-secondary,.badge-pill,.badge-light{background:${a}!important;color:${p.bg}!important}
+a:not(.btn):not(.dropdown-item):hover{color:${a}!important}
+.progress-bar,.completion-dropdown .btn,.btn-outline-success{border-color:${a}!important}
+.dropdown-menu,.modal-content,.popover{border:1px solid ${a}!important}
+.breadcrumb-item+.breadcrumb-item::before{color:${a}!important}
+hr{border-color:${a}66!important}
+::selection{background:${a};color:${p.bg}}`;
   }
 
   // ---- catch-all for light backgrounds the CSS above does not know about ----
@@ -127,6 +157,7 @@ body,button,input,select,textarea{${font}}`;
   function needsLightText(color, bgBehind) {
     const t = parseRgb(color), b = parseRgb(bgBehind);
     if (!t || t.a < 0.4 || lum(t.r, t.g, t.b) >= 0.45) return false;
+    if (Math.max(t.r, t.g, t.b) - Math.min(t.r, t.g, t.b) > 120) return false; // vivid text (Cyberpunk pink, red warnings) is a chosen colour: keep it
     return !b || lum(b.r, b.g, b.b) < 0.35;
   }
 
@@ -198,7 +229,7 @@ body,button,input,select,textarea{${font}}`;
     if (el.textContent !== css) el.textContent = css;
     const p = PALETTES[mode];
     if (!p) return; // Dark and Dim flip every colour already
-    const start = () => { fixTree(document.documentElement, p); watch(p); };
+    const start = () => { if (resolve(choice) !== mode) return; fixTree(document.documentElement, p); watch(p); }; // skip if the theme changed meanwhile
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true }); else start();
   }
   try { choice = localStorage.getItem(KEY) || "off"; } catch (_) {} // instant, so there is no white flash on load
@@ -413,46 +444,118 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   function assignText(info) {
     if (!info || info.done || (!info.left && !info.due)) return null;
     const late = /overdue|late/i.test(info.left || "");
-    return { late, txt: info.left ? (late ? info.left.replace(/^assignment is /i, "").replace(/by:\s*/i, "by ") : info.left + " left") : "due " + info.due };
+    const left = info.left ? info.left.replace(/\s*remaining\s*$/i, "") : ""; // Moodle says "3 days 7 hours remaining"
+    return { late, txt: info.left ? (late ? info.left.replace(/^assignment is /i, "").replace(/by:\s*/i, "by ") : left + " left") : "due " + info.due };
+  }
+  // Folder files keep their sub-folders: ".../mod_folder/content/0/Week 1/Lab/x.pdf" -> "Week 1/Lab/"
+  function folderSubPath(u) {
+    try { const m = /\/mod_folder\/content\/\d+\/(.+)\/[^/]+$/.exec(new URL(u).pathname); return m ? m[1].split("/").map((x) => safeName(decodeURIComponent(x))).join("/") + "/" : ""; } catch (e) { return ""; }
+  }
+  // Where a file goes inside the zip. mode: "all" (whole subject), "section" (one section), "folder" (one folder).
+  // Moodle folders keep their own name and inner layout and sit at the top of a subject zip (not inside their section);
+  // loose files go in a folder per section; an assignment's attached files go in a folder named after the assignment.
+  function zipPath(mode, it, f) {
+    const file = (f.sub || "") + safeName(f.name);
+    if (mode === "folder") return file;
+    if (it.kind === "folder") return it.name + "/" + file;
+    const inSec = it.kind === "assign" ? it.name + "/" + file : file;
+    return mode === "all" ? it.sec + "/" + inSec : inSec;
   }
   function nameFromUrl(u) { try { const p = new URL(u).pathname.split("/").filter(Boolean); return decodeURIComponent(p[p.length - 1] || "file"); } catch (e) { return "file"; } }
-  if (typeof module !== "undefined") { module.exports = { timeLeft, cmidOf, safeName, nameFromDisposition, nameFromUrl }; }
-  if (typeof window !== "undefined") window.LMSG_TOOLS = { timeLeft, cmidOf, safeName, assignInfo, assignText };
+  // Features people can switch off in Settings (all on unless switched off). Saved as chrome.storage "lmsFeatures": {key: false}.
+  const FEATURES = [
+    ["zipAll", "“Download all files” button on a subject"],
+    ["zipSection", "Download button on each section (e.g. only Tutorials)"],
+    ["zipFolder", "Download button on each folder"],
+    ["badges", "“Not submitted · time left” badges on assignments"],
+    ["strip", "“Still not submitted” bar at the top of a subject"],
+    ["phone", "Phone layout fixes"],
+  ];
+  // Layout levels, least to most compact. Default (nothing saved yet) is "compact".
+  const LAYOUTS = [["normal", "Normal (Moodle's own)"], ["cozy", "Less compact"], ["compact", "Compact"], ["tight", "Extra compact"]];
+  const DEFAULT_LAYOUT = "compact";
+  const layoutOf = (v) => (LAYOUTS.some(([k]) => k === v) ? v : DEFAULT_LAYOUT);
+  const offList = (f) => FEATURES.map(([k]) => k).filter((k) => f && f[k] === false);
+  if (typeof module !== "undefined") { module.exports = { timeLeft, cmidOf, safeName, nameFromDisposition, nameFromUrl, folderSubPath, zipPath, assignText, FEATURES, LAYOUTS, DEFAULT_LAYOUT, layoutOf, offList }; }
+  if (typeof window !== "undefined") window.LMSG_TOOLS = { timeLeft, cmidOf, safeName, assignInfo, assignText, FEATURES, LAYOUTS, DEFAULT_LAYOUT, layoutOf };
   if (typeof document === "undefined" || typeof chrome === "undefined" || !chrome.storage) return;
   if (window.top !== window) return;
 
   // ---------- Layout (compact + phone) ----------
+  const PH = "html:not([data-lmsg-off~=phone])";
+  const C = "html:is([data-lmsg-layout=compact],[data-lmsg-layout=tight])", T = "html[data-lmsg-layout=tight]", Z = "html[data-lmsg-layout=cozy]";
   const CSS = `
   @media (max-width:767px){
-    body.limitedwidth #page.drawers .main-inner, #page-content{padding-left:8px!important;padding-right:8px!important}
-    .generaltable{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
-    .generaltable th,.generaltable td{white-space:normal!important;word-break:break-word}
-    .drawer-toggler .btn,.drawer-toggler button{width:38px!important;height:38px!important;padding:6px!important;opacity:.9}
-    .btn-footer-popover{transform:scale(.8);transform-origin:bottom right;bottom:8px!important;right:8px!important}
-    form[action*="removesubmission"] .btn,.singlebutton form .btn{margin-top:14px!important}
-    #lmsg-bell{bottom:72px!important}
+    ${PH} body.limitedwidth #page.drawers .main-inner, ${PH} #page-content{padding-left:8px!important;padding-right:8px!important}
+    ${PH} .generaltable{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
+    ${PH} .generaltable th,${PH} .generaltable td{white-space:normal!important;word-break:break-word}
+    ${PH} .drawer-toggler .btn,${PH} .drawer-toggler button{width:38px!important;height:38px!important;padding:6px!important;opacity:.9}
+    ${PH} .btn-footer-popover{transform:scale(.8);transform-origin:bottom right;bottom:8px!important;right:8px!important}
+    ${PH} form[action*="removesubmission"] .btn,${PH} .singlebutton form .btn{margin-top:14px!important}
+    ${PH} #lmsg-bell{bottom:72px!important}
   }
-  html[data-lmsg-layout=compact] li.activity{padding-top:2px!important;padding-bottom:2px!important;margin-top:0!important;margin-bottom:0!important}
-  html[data-lmsg-layout=compact] li.activity .activity-item{padding:.25rem .5rem!important}
-  html[data-lmsg-layout=compact] li.activity .activityiconcontainer{width:28px!important;height:28px!important;margin-right:.5rem!important;padding:3px!important}
-  html[data-lmsg-layout=compact] li.activity .activity-header,html[data-lmsg-layout=compact] li.activity .activity-description,html[data-lmsg-layout=compact] li.activity .description{margin-top:0!important;margin-bottom:0!important;padding-top:0!important;padding-bottom:0!important}
-  html[data-lmsg-layout=compact] .course-section{margin-bottom:.4rem!important;padding-bottom:0!important}
-  html[data-lmsg-layout=compact] .course-section-header,html[data-lmsg-layout=compact] .section-item{padding-top:.25rem!important;padding-bottom:.25rem!important}
-  html[data-lmsg-layout=compact] .section .content,html[data-lmsg-layout=compact] ul.section{margin-top:0!important;margin-bottom:0!important}
-  html[data-lmsg-layout=compact] #page-header{margin-bottom:.4rem!important}
-  html[data-lmsg-layout=compact] .page-header-headings h1{font-size:1.4rem!important}
+  /* Less compact: a little tighter than Moodle */
+  ${Z} li.activity{padding-top:4px!important;padding-bottom:4px!important}
+  ${Z} li.activity .activity-item{padding:.5rem .75rem!important}
+  ${Z} li.activity .activityiconcontainer{width:36px!important;height:36px!important}
+  ${Z} .course-section{margin-bottom:.9rem!important}
+  ${Z} .course-section-header,${Z} .section-item{padding-top:.5rem!important;padding-bottom:.5rem!important}
+  /* Compact (default) and Extra compact */
+  ${C} li.activity{padding-top:2px!important;padding-bottom:2px!important;margin-top:0!important;margin-bottom:0!important}
+  ${C} li.activity .activity-item{padding:.25rem .5rem!important}
+  ${C} li.activity .activityiconcontainer{width:28px!important;height:28px!important;margin-right:.5rem!important;padding:3px!important}
+  ${C} li.activity .activity-header,${C} li.activity .activity-description,${C} li.activity .description{margin-top:0!important;margin-bottom:0!important;padding-top:0!important;padding-bottom:0!important}
+  ${C} .course-section{margin-bottom:.4rem!important;padding-bottom:0!important}
+  ${C} .course-section-header,${C} .section-item{padding-top:.25rem!important;padding-bottom:.25rem!important}
+  ${C} .section .content,${C} ul.section{margin-top:0!important;margin-bottom:0!important}
+  ${C} #page-header{margin-bottom:.4rem!important}
+  ${C} .page-header-headings h1{font-size:1.4rem!important}
+  /* Extra compact only */
+  ${T} li.activity{padding-top:0!important;padding-bottom:0!important}
+  ${T} li.activity .activity-item{padding:.1rem .4rem!important;border-radius:4px!important}
+  ${T} li.activity .activityiconcontainer{width:20px!important;height:20px!important;min-width:20px!important;margin-right:.35rem!important;padding:2px!important;border-radius:4px!important}
+  ${T} li.activity .activityiconcontainer img,${T} li.activity .activityiconcontainer .icon{width:14px!important;height:14px!important}
+  ${T} li.activity .activityname,${T} li.activity .instancename,${T} li.activity .aalink{font-size:.9rem!important;line-height:1.25!important}
+  ${T} li.activity .activity-description,${T} li.activity .description,${T} li.activity .contentafterlink{font-size:.8rem!important;line-height:1.25!important;display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden!important}
+  ${T} li.activity .activity-information,${T} li.activity .activity-dates,${T} li.activity .completion-info,${T} li.activity [data-region=activity-information]{font-size:.75rem!important;margin:0!important;padding:0!important}
+  ${T} li.activity .badge,${T} li.activity .btn.btn-sm,${T} li.activity .completion-dropdown .btn{padding:0 .35rem!important;font-size:.72rem!important;line-height:1.3!important}
+  ${T} .course-section{margin-bottom:.15rem!important}
+  ${T} .course-section-header,${T} .section-item{padding-top:.1rem!important;padding-bottom:.1rem!important}
+  ${T} .sectionname,${T} .course-section-header h3{font-size:1.02rem!important;margin:0!important}
+  ${T} .summarytext,${T} .section-summary{font-size:.82rem!important;margin:0!important}
+  ${T} #page-header{margin-bottom:.15rem!important;padding-top:.25rem!important}
+  ${T} .page-header-headings h1{font-size:1.15rem!important}
+  ${T} #region-main,${T} #page.drawers .main-inner{padding-top:.4rem!important;padding-bottom:.4rem!important}
+  ${T} .secondary-navigation{margin-bottom:.2rem!important}
+  ${T} .secondary-navigation .nav-link{padding-top:.3rem!important;padding-bottom:.3rem!important}
+  /* switched-off features */
+  html[data-lmsg-off~=zipAll] #lmsg-zip,html[data-lmsg-off~=zipSection] .lmsg-dl-sec,html[data-lmsg-off~=zipFolder] .lmsg-dl-fold,
+  html[data-lmsg-off~=badges] .lmsg-badge,html[data-lmsg-off~=strip] #lmsg-strip{display:none!important}
   .lmsg-badge{display:inline-block;margin:2px 0 2px 8px;padding:1px 8px;border-radius:10px;font:600 12px/18px system-ui,sans-serif;background:#fff3cd;color:#664d03;border:1px solid #e6c65c;white-space:nowrap}
   .lmsg-badge.urgent{background:#ffe0e0;color:#8a1c1c;border-color:#e08a8a}
   .lmsg-badge.late{background:#8a1c1c;color:#fff;border-color:#8a1c1c}
   #lmsg-strip{margin:8px 0;padding:8px 12px;border-radius:8px;background:#fff8e1;border:1px solid #e6c65c;color:#4a3b00;font:14px system-ui,sans-serif}
   #lmsg-strip b{font-weight:700}#lmsg-strip a{color:inherit;text-decoration:underline}
   #lmsg-zip{margin:6px 0;padding:6px 12px;border-radius:6px;border:1px solid #2f80d6;background:#2f80d6;color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer}
-  #lmsg-zip[disabled]{opacity:.7;cursor:progress}`;
+  .lmsg-dl{text-shadow:none;letter-spacing:normal;text-transform:none;margin:2px 0 2px 8px;padding:1px 9px;border-radius:6px;border:1px solid #2f80d6;background:transparent;color:#2f80d6;font:600 12px/20px system-ui,sans-serif;cursor:pointer;white-space:nowrap;vertical-align:middle}
+  .lmsg-dl:hover{background:#2f80d6;color:#fff}
+  #lmsg-zip[disabled],.lmsg-dl[disabled]{opacity:.7;cursor:progress}`;
   const st = document.createElement("style"); st.id = "lmsg-tools-css"; st.textContent = CSS;
   (document.head || document.documentElement).appendChild(st);
-  const setLayout = (v) => { if (v === "compact") document.documentElement.dataset.lmsgLayout = "compact"; else delete document.documentElement.dataset.lmsgLayout; };
-  chrome.storage.local.get("lmsLayout", (v) => setLayout(v.lmsLayout));
-  chrome.storage.onChanged.addListener((c) => { if (c.lmsLayout) setLayout(c.lmsLayout.newValue); });
+  const setLayout = (v) => { const l = layoutOf(v); if (l !== "normal") document.documentElement.dataset.lmsgLayout = l; else delete document.documentElement.dataset.lmsgLayout; };
+  let feats = {};
+  const on = (k) => feats[k] !== false;
+  const setFeatures = (f) => {
+    feats = f || {};
+    const off = offList(feats);
+    if (off.length) document.documentElement.dataset.lmsgOff = off.join(" "); else delete document.documentElement.dataset.lmsgOff;
+    if (typeof startBadges === "function" && (on("badges") || on("strip"))) startBadges(); // switched back on: load them now
+  };
+  let startBadges = null;
+  chrome.storage.local.get(["lmsLayout", "lmsFeatures"], (v) => { setLayout(v.lmsLayout); setFeatures(v.lmsFeatures); ready(); });
+  chrome.storage.onChanged.addListener((c) => { if (c.lmsLayout) setLayout(c.lmsLayout.newValue); if (c.lmsFeatures) setFeatures(c.lmsFeatures.newValue); });
+  setLayout(undefined); // compact straight away, before the saved choice is read
+  function ready() {
 
   // ---------- Course page only ----------
   const cm = /\bcourse-(\d+)\b/.exec(document.body.className) || /[?&]id=(\d+)/.exec(location.search);
@@ -577,48 +680,106 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const r = await fetch(url, { credentials: "same-origin" }); if (!r.ok) return [];
     const doc = new DOMParser().parseFromString(await r.text(), "text/html");
     const links = [...new Set([...doc.querySelectorAll('a[href*="pluginfile.php"]')].map((a) => new URL(a.getAttribute("href"), r.url).href))];
+    const out = []; for (const l of links) { try { const f = await oneFile(l); f.sub = folderSubPath(l); out.push(f); } catch (e) {} } return out;
+  }
+  // Files the teacher attached to an assignment (its description and "additional files"), not your own submission or feedback.
+  async function assignFiles(url) {
+    const r = await fetch(url, { credentials: "same-origin" }); if (!r.ok) return [];
+    const doc = new DOMParser().parseFromString(await r.text(), "text/html");
+    const links = [...new Set([...doc.querySelectorAll('a[href*="pluginfile.php"], img[src*="pluginfile.php"]')]
+      .map((a) => new URL(a.getAttribute("href") || a.getAttribute("src"), r.url).href)
+      .filter((u) => /\/mod_assign\/(introattachment|intro)\//.test(u)))];
     const out = []; for (const l of links) { try { out.push(await oneFile(l)); } catch (e) {} } return out;
   }
-  async function downloadAll(btn) {
+  // Files under `root` (the whole page, one section, or one folder's card) -> [{url, folder, sec}]
+  function collect(root) {
+    const list = root.matches && root.matches("li.activity") ? [root] : [...root.querySelectorAll("li.activity.modtype_resource, li.activity.modtype_folder, li.activity.modtype_assign")];
+    return list.map((li) => {
+      const a = li.querySelector("a.aalink, a[href*='/mod/']"); if (!a) return null;
+      const kind = li.classList.contains("modtype_folder") ? "folder" : li.classList.contains("modtype_assign") ? "assign" : "resource";
+      return { url: a.href, kind, name: activityName(li, a), sec: sectionName(li.closest("li.section, .course-section")) };
+    }).filter(Boolean);
+  }
+  function activityName(li, a) { // the visible name, without Moodle's hidden " Folder" / " Assignment" label
+    const el = (li.querySelector(".instancename, .activityname") || a).cloneNode(true);
+    el.querySelectorAll(".accesshide, .sr-only, .lmsg-dl, .lmsg-badge").forEach((x) => x.remove());
+    return safeName(el.textContent);
+  }
+  function sectionName(sec) {
+    const h = sec && sec.querySelector(".sectionname, .course-section-header h3, h3");
+    const txt = h ? [...h.childNodes].filter((n) => !(n.classList && n.classList.contains("lmsg-dl"))).map((n) => n.textContent).join("") : "";
+    return safeName((sec && sec.getAttribute("data-sectionname")) || txt || "Section");
+  }
+  const subject = () => safeName((document.querySelector(".page-header-headings h1, h1") || {}).textContent || "subject");
+  // Download `items` into one zip, laid out by zipPath (mode "all", "section" or "folder").
+  async function zipItems(btn, items, zipName, label, mode) {
     if (typeof JSZip === "undefined") { btn.textContent = "Zip library missing"; return; }
-    const reset = () => { btn.disabled = false; btn.textContent = "⬇ Download all files (zip)"; };
+    if (btn.disabled) return;
+    if (!items.length) { btn.textContent = "No files found"; setTimeout(() => { btn.textContent = label; }, 2500); return; }
     const zip = new JSZip(), used = new Set();
-    const items = [];
-    document.querySelectorAll("li.activity.modtype_resource, li.activity.modtype_folder").forEach((li) => {
-      const a = li.querySelector("a.aalink, a[href*='/mod/']"); if (!a) return;
-      const sec = li.closest("li.section, .course-section"); 
-      const secName = safeName((sec && (sec.getAttribute("data-sectionname") || (sec.querySelector(".sectionname, .course-section-header h3, h3") || {}).textContent)) || "Section");
-      items.push({ url: a.href, folder: li.classList.contains("modtype_folder"), sec: secName });
-    });
-    if (!items.length) { btn.textContent = "No files found"; setTimeout(reset, 2500); return; }
-    btn.disabled = true; let n = 0, fail = 0;
+    btn.disabled = true; let n = 0, fail = 0, count = 0;
     for (const it of items) {
       btn.textContent = `Downloading ${++n}/${items.length}…`;
       try {
-        const files = it.folder ? await folderFiles(it.url) : await fetchFile(it.url);
+        const files = it.kind === "folder" ? await folderFiles(it.url) : it.kind === "assign" ? await assignFiles(it.url) : await fetchFile(it.url);
         for (const f of files) {
-          let p = it.sec + "/" + safeName(f.name), k = 1;
-          while (used.has(p)) p = it.sec + "/" + (k++) + "_" + safeName(f.name);
-          used.add(p); zip.file(p, f.blob);
+          const want = zipPath(mode, it, f), cut = want.lastIndexOf("/") + 1;
+          let p = want, k = 1;
+          while (used.has(p)) p = want.slice(0, cut) + (k++) + "_" + want.slice(cut);
+          used.add(p); zip.file(p, f.blob); count++;
         }
       } catch (e) { fail++; }
     }
+    if (!count) { btn.disabled = false; btn.textContent = fail ? "Couldn't download — try again" : "No files found"; setTimeout(() => { if (!btn.disabled) btn.textContent = label; }, 4000); return; }
     btn.textContent = "Packing zip…";
     const blob = await zip.generateAsync({ type: "blob" });
-    const title = safeName((document.querySelector(".page-header-headings h1, h1") || {}).textContent || "subject");
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = title + ".zip";
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = zipName + ".zip";
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    btn.disabled = false; btn.textContent = fail ? `Done (${fail} failed) — download again` : "⬇ Download all files (zip)";
+    btn.disabled = false; btn.textContent = fail ? `Done (${fail} failed) — download again` : label;
+  }
+  function makeBtn(cls, label, onclick) {
+    const b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = label;
+    b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); onclick(b); };
+    return b;
   }
   function addZipButton() {
     if (document.getElementById("lmsg-zip")) return;
-    const b = document.createElement("button"); b.id = "lmsg-zip"; b.type = "button"; b.textContent = "⬇ Download all files (zip)";
-    b.onclick = () => downloadAll(b);
+    const label = "⬇ Download all files (zip)";
+    const b = makeBtn("", label, (btn) => zipItems(btn, collect(document), subject(), label, "all")); b.id = "lmsg-zip";
     const host = document.querySelector("#region-main, [role=main]") || document.body;
     host.insertBefore(b, host.firstChild);
   }
+  // One button per section that has files (Lectures, Tutorials, ...), next to the section title.
+  function addSectionButtons() {
+    document.querySelectorAll("li.section, .course-section").forEach((sec) => {
+      if (sec.querySelector(":scope .lmsg-dl-sec") || (sec.parentElement && sec.parentElement.closest("li.section, .course-section"))) return;
+      const n = collect(sec).length; if (!n) return;
+      const name = sectionName(sec), label = `⬇ Download this section (${n})`;
+      const b = makeBtn("lmsg-dl lmsg-dl-sec", label, (btn) => zipItems(btn, collect(sec), subject() + " - " + name, label, "section"));
+      b.title = `Download every file in “${name}” as one zip`;
+      const title = sec.querySelector(".course-section-header .sectionname, .sectionname, .course-section-header h3, h3");
+      if (title) title.appendChild(b); // inside the title, so it sits on the same line
+      else sec.insertBefore(b, sec.firstChild);
+    });
+  }
+  // One button on each folder, next to its name.
+  function addFolderButtons() {
+    document.querySelectorAll("li.activity.modtype_folder").forEach((li) => {
+      if (li.querySelector(".lmsg-dl-fold")) return;
+      const a = li.querySelector("a.aalink, a[href*='/mod/folder/']"); if (!a) return;
+      const name = activityName(li, a), label = "⬇ Download folder";
+      const b = makeBtn("lmsg-dl lmsg-dl-fold", label, (btn) => zipItems(btn, collect(li), subject() + " - " + name, label, "folder"));
+      const anchor = li.querySelector(".activityname, .instancename, a.aalink") || a;
+      (anchor.parentNode || li).insertBefore(b, anchor.nextSibling);
+    });
+  }
   addZipButton();
-  badges();
+  addSectionButtons();
+  addFolderButtons();
+  let badgesStarted = false;
+  startBadges = () => { if (badgesStarted) return; badgesStarted = true; badges(); };
+  if (on("badges") || on("strip")) startBadges();
+  } // ready()
 })();
 
 ;
@@ -648,7 +809,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 .card a{color:var(--acc)}.mute{color:var(--mute);font-size:.84rem}
 .late{color:var(--bad);font-weight:700}
 select{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px}
-label{display:block;margin:10px 0 4px;font-weight:600}`;
+label{display:block;margin:10px 0 4px;font-weight:600}
+.feats{display:grid;gap:6px}
+label.feat{display:flex;gap:8px;align-items:flex-start;margin:0;font-weight:400}
+label.feat input{margin-top:3px}
+.panel.cp{--bg:#050509;--panel:#0e0e16;--panel2:#1a1a26;--fg:#e9f7fa;--mute:#8a93a6;--line:#4a1638;--acc:#fcee0a;--acc-fg:#050509;--bad:#ff3b3b;border-color:#ff2e97;box-shadow:0 0 22px #ff2e9744}
+.panel.cp .card{border-left:3px solid #ff2e97}.panel.cp .card a{color:#00f0ff}.panel.cp .hd b{color:#fcee0a;text-shadow:0 0 8px #fcee0a66}
+.panel.cp label{color:#ff2e97}.panel.cp label.feat{color:var(--fg)}.panel.cp select:focus{outline:1px solid #ff2e97}`;
   const host = document.createElement("div"); host.id = "lmsg-host";
   const sh = host.attachShadow({ mode: "open" });
   const style = document.createElement("style"); style.textContent = CSS;
@@ -718,12 +885,14 @@ label{display:block;margin:10px 0 4px;font-weight:600}`;
     return true;
   }
   async function showSet() {
-    const v = await st.get(["lmsTheme", "lmsLayout"]);
+    const v = await st.get(["lmsTheme", "lmsLayout", "lmsFeatures"]), tools = T(), lay = tools.layoutOf(v.lmsLayout), f = { ...(v.lmsFeatures || {}) };
     body.innerHTML = `<label>Moodle theme</label><select id="th">${THEMES.map(([k, n]) => `<option value="${k}"${k === (v.lmsTheme || "off") ? " selected" : ""}>${n}</option>`).join("")}</select>
-<label>Moodle layout</label><select id="ly"><option value="normal">Normal</option><option value="compact"${v.lmsLayout === "compact" ? " selected" : ""}>Compact</option></select>
+<label>Moodle layout</label><select id="ly">${tools.LAYOUTS.map(([k, n]) => `<option value="${k}"${k === lay ? " selected" : ""}>${n}</option>`).join("")}</select>
+<label>Features (turn on or off)</label><div class="feats">${tools.FEATURES.map(([k, n]) => `<label class="feat"><input type="checkbox" data-k="${k}"${f[k] === false ? "" : " checked"}><span>${esc(n)}</span></label>`).join("")}</div>
 <div class="card mute" style="margin-top:14px">This add-on reads pages you can already see and saves your choices in this browser only. It never sends anything anywhere and never changes or submits anything on Moodle or the SIS.</div>`;
     body.querySelector("#th").onchange = (e) => { st.set({ lmsTheme: e.target.value }); paintTheme(e.target.value); };
     body.querySelector("#ly").onchange = (e) => st.set({ lmsLayout: e.target.value });
+    body.querySelectorAll(".feats input").forEach((i) => i.onchange = () => { f[i.dataset.k] = i.checked; st.set({ lmsFeatures: f }); });
   }
   async function showGpa() {
     body.innerHTML = "";
@@ -742,6 +911,7 @@ label{display:block;margin:10px 0 4px;font-weight:600}`;
   function paintTheme(choice) {
     const dark = choice === "auto" ? matchMedia("(prefers-color-scheme: dark)").matches : choice && choice !== "off";
     panel.classList.toggle("dark", !!dark);
+    panel.classList.toggle("cp", choice === "cyberpunk");
   }
   function render() {
     panel.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.t === tab));

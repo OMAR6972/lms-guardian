@@ -9,3 +9,25 @@ assert.equal(t.safeName("a/b:c?.pdf"), "a_b_c_.pdf");
 assert.equal(t.nameFromDisposition('attachment; filename="Lec 1.pdf"'), "Lec 1.pdf");
 assert.equal(t.nameFromUrl("https://x/pluginfile.php/1/Lec%201.pdf"), "Lec 1.pdf");
 console.log("tools ok");
+// layout levels and feature switches
+assert.equal(t.layoutOf(undefined), "compact", "nothing saved yet: compact");
+assert.equal(t.layoutOf("tight"), "tight"); assert.equal(t.layoutOf("cozy"), "cozy"); assert.equal(t.layoutOf("normal"), "normal"); assert.equal(t.layoutOf("bogus"), "compact");
+assert.deepEqual(t.offList(undefined), [], "everything on by default");
+assert.deepEqual(t.offList({ zipSection: false, badges: true }), ["zipSection"]);
+console.log("tools layout/features ok");
+// zip layout
+const P = "https://lms.eng.asu.edu.eg/pluginfile.php/123/mod_folder/content/0/";
+assert.equal(t.folderSubPath(P + "Week%201/Lab/x.pdf"), "Week 1/Lab/");
+assert.equal(t.folderSubPath(P + "x.pdf"), "", "file at the top of the folder");
+assert.equal(t.folderSubPath("https://lms.eng.asu.edu.eg/pluginfile.php/9/mod_resource/content/1/x.pdf"), "");
+const f = { name: "a.pdf" }, fs = { name: "a.pdf", sub: "Week 1/" };
+assert.equal(t.zipPath("all", { kind: "resource", sec: "Lectures" }, f), "Lectures/a.pdf", "loose files: folder per section");
+assert.equal(t.zipPath("all", { kind: "folder", name: "Labs", sec: "General" }, fs), "Labs/Week 1/a.pdf", "a Moodle folder sits at the top, not inside its section");
+assert.equal(t.zipPath("all", { kind: "assign", name: "Assignment 1", sec: "Assignments" }, f), "Assignments/Assignment 1/a.pdf");
+assert.equal(t.zipPath("section", { kind: "resource", sec: "S" }, f), "a.pdf");
+assert.equal(t.zipPath("section", { kind: "assign", name: "Assignment 1", sec: "S" }, f), "Assignment 1/a.pdf");
+assert.equal(t.zipPath("section", { kind: "folder", name: "Labs", sec: "S" }, fs), "Labs/Week 1/a.pdf");
+assert.equal(t.zipPath("folder", { kind: "folder", name: "Labs" }, fs), "Week 1/a.pdf");
+assert.equal(t.assignText({ done: false, left: "3 days 7 hours remaining" }).txt, "3 days 7 hours left", "no 'remaining left'");
+assert.equal(t.assignText({ done: false, left: "3 days 7 hours" }).txt, "3 days 7 hours left");
+console.log("zip layout ok");

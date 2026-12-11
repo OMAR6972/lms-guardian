@@ -16,9 +16,19 @@
     matrix: { bg: "#000000", pn: "#02130a", p2: "#04240f", tx: "#a8f5b4", mu: "#4fa862", ln: "#0b5a22", ac: "#00ff41", hd: "#39ff6e", bt: "#000000", btbg: "#00ff41", ok: "#00ff41", bad: "#ff5555",
       font: 'ui-monospace,"Cascadia Mono",Consolas,"Courier New",monospace', glow: "#00ff41", caps: false },
     midnight: { bg: "#0a101d", pn: "#111a2d", p2: "#192741", tx: "#e5ecf7", mu: "#8ea2c2", ln: "#243652", ac: "#5ca9ff", hd: "#ffffff", bt: "#06101f", btbg: "#5ca9ff", ok: "#5fd68f", bad: "#ff8a80", caps: false },
+    dracula: { bg: "#282a36", pn: "#21222c", p2: "#343746", tx: "#f8f8f2", mu: "#9aa3c9", ln: "#44475a", ac: "#8be9fd", hd: "#bd93f9", bt: "#282a36", btbg: "#bd93f9", ok: "#50fa7b", bad: "#ff5555", caps: false },
+    nord: { bg: "#2e3440", pn: "#3b4252", p2: "#434c5e", tx: "#eceff4", mu: "#a3adc2", ln: "#4c566a", ac: "#88c0d0", hd: "#eceff4", bt: "#2e3440", btbg: "#88c0d0", ok: "#a3be8c", bad: "#bf616a", caps: false },
+    solarized: { bg: "#002b36", pn: "#073642", p2: "#0d4452", tx: "#93a1a1", mu: "#839496", ln: "#1c4a57", ac: "#2aa198", hd: "#eee8d5", bt: "#fdf6e3", btbg: "#268bd2", ok: "#859900", bad: "#dc322f", caps: false },
+    gruvbox: { bg: "#282828", pn: "#32302f", p2: "#3c3836", tx: "#ebdbb2", mu: "#a89984", ln: "#504945", ac: "#83a598", hd: "#fabd2f", bt: "#282828", btbg: "#fabd2f", ok: "#b8bb26", bad: "#fb4934", caps: false },
+    monokai: { bg: "#272822", pn: "#1e1f1c", p2: "#3e3d32", tx: "#f8f8f2", mu: "#a59f85", ln: "#49483e", ac: "#66d9ef", hd: "#a6e22e", bt: "#272822", btbg: "#a6e22e", ok: "#a6e22e", bad: "#f92672", caps: false },
+    onedark: { bg: "#282c34", pn: "#21252b", p2: "#2c313a", tx: "#abb2bf", mu: "#8a919e", ln: "#3e4451", ac: "#61afef", hd: "#e5c07b", bt: "#282c34", btbg: "#61afef", ok: "#98c379", bad: "#e06c75", caps: false },
+    tokyonight: { bg: "#1a1b26", pn: "#16161e", p2: "#24283b", tx: "#c0caf5", mu: "#8d96bf", ln: "#2f334d", ac: "#7aa2f7", hd: "#bb9af7", bt: "#1a1b26", btbg: "#7aa2f7", ok: "#9ece6a", bad: "#f7768e", caps: false },
+    catppuccin: { bg: "#1e1e2e", pn: "#181825", p2: "#313244", tx: "#cdd6f4", mu: "#a6adc8", ln: "#45475a", ac: "#89b4fa", hd: "#f5c2e7", bt: "#1e1e2e", btbg: "#cba6f7", ok: "#a6e3a1", bad: "#f38ba8", caps: false },
+    rosepine: { bg: "#191724", pn: "#1f1d2e", p2: "#26233a", tx: "#e0def4", mu: "#908caa", ln: "#403d52", ac: "#9ccfd8", hd: "#ebbcba", bt: "#191724", btbg: "#c4a7e7", ok: "#8fd6a8", bad: "#eb6f92", caps: false },
+    github: { bg: "#0d1117", pn: "#161b22", p2: "#21262d", tx: "#c9d1d9", mu: "#8b949e", ln: "#30363d", ac: "#58a6ff", hd: "#f0f6fc", bt: "#ffffff", btbg: "#238636", ok: "#3fb950", bad: "#f85149", caps: false },
   };
 
-  const NAMES = { off: "Off", dark: "Dark", dim: "Dim (softer)", cyberpunk: "Cyberpunk", synthwave: "Synthwave", matrix: "Matrix", midnight: "Midnight", auto: "Auto (follow my device)" };
+  const NAMES = { off: "Off", dark: "Dark", dim: "Dim (softer)", cyberpunk: "Cyberpunk", synthwave: "Synthwave", matrix: "Matrix", midnight: "Midnight", dracula: "Dracula", nord: "Nord", solarized: "Solarized Dark", gruvbox: "Gruvbox", monokai: "Monokai", onedark: "One Dark", tokyonight: "Tokyo Night", catppuccin: "Catppuccin Mocha", rosepine: "Rosé Pine", github: "GitHub Dark", auto: "Auto (follow my device)" };
 
   function invertCss(a) {
     return `html{filter:invert(${a}) hue-rotate(180deg)!important;background:#fff!important}

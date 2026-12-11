@@ -12,7 +12,7 @@ for (const m of ["dark", "dim"]) {
   assert.ok(/img[^{]*\{filter:invert\(1\) hue-rotate\(180deg\)/.test(css), "pictures are flipped back");
   assert.ok(css.includes("#lmsg-bell") && css.includes("#lmsg-frame"), "the extension's own button and panel are flipped back");
 }
-for (const n of ["cyberpunk", "synthwave", "matrix", "midnight"]) {
+for (const n of ["cyberpunk", "synthwave", "matrix", "midnight", "dracula", "nord", "solarized", "gruvbox", "monokai", "onedark", "tokyonight", "catppuccin", "rosepine", "github"]) {
   const css = themeCss(n);
   assert.ok(css.includes(PALETTES[n].bg) && css.includes(PALETTES[n].ac), n + " uses its palette");
   assert.ok(!css.includes("invert(0."), n + " recolours instead of inverting");
@@ -35,7 +35,7 @@ assert.equal(needsLightText("rgb(255, 46, 151)", "rgb(5, 5, 9)"), false, "vivid 
 assert.equal(PALETTES.cyberpunk.a3, "#ff2e97", "cyberpunk has its third colour (pink)");
 assert.ok(themeCss("cyberpunk").includes("#ff2e97"), "cyberpunk CSS uses the pink");
 assert.ok(!themeCss("midnight").includes("#ff2e97"), "other themes are unchanged");
-for (const n of ["cyberpunk", "synthwave", "matrix", "midnight"]) {
+for (const n of ["cyberpunk", "synthwave", "matrix", "midnight", "dracula", "nord", "solarized", "gruvbox", "monokai", "onedark", "tokyonight", "catppuccin", "rosepine", "github"]) {
   const css = themeCss(n);
   assert.ok(/#page-header[^{]*\{background:transparent/.test(css), n + ": header, tabs and sections are transparent (no stacked boxes)");
   assert.ok(css.includes("scrollbar-color"), n + ": scrollbars follow the theme");

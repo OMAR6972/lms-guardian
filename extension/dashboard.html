@@ -18,6 +18,16 @@
 :root[data-theme=matrix]{--bg:#000;--panel:#02130a;--panel2:#04240f;--fg:#a8f5b4;--mute:#4fa862;--line:#0b5a22;--acc:#00ff41;--acc-fg:#000;--bad:#ff5555;--ok:#00ff41}
 :root[data-theme=matrix] body{font-family:ui-monospace,"Cascadia Mono",Consolas,"Courier New",monospace}
 :root[data-theme=midnight]{--bg:#0a101d;--panel:#111a2d;--panel2:#192741;--fg:#e5ecf7;--mute:#8ea2c2;--line:#243652;--acc:#5ca9ff;--acc-fg:#06101f;--bad:#ff8a80;--ok:#5fd68f}
+:root[data-theme=dracula]{--bg:#282a36;--panel:#21222c;--panel2:#343746;--fg:#f8f8f2;--mute:#9aa3c9;--line:#44475a;--acc:#8be9fd;--acc-fg:#282a36;--bad:#ff5555;--ok:#50fa7b}
+:root[data-theme=nord]{--bg:#2e3440;--panel:#3b4252;--panel2:#434c5e;--fg:#eceff4;--mute:#a3adc2;--line:#4c566a;--acc:#88c0d0;--acc-fg:#2e3440;--bad:#bf616a;--ok:#a3be8c}
+:root[data-theme=solarized]{--bg:#002b36;--panel:#073642;--panel2:#0d4452;--fg:#93a1a1;--mute:#839496;--line:#1c4a57;--acc:#2aa198;--acc-fg:#fdf6e3;--bad:#dc322f;--ok:#859900}
+:root[data-theme=gruvbox]{--bg:#282828;--panel:#32302f;--panel2:#3c3836;--fg:#ebdbb2;--mute:#a89984;--line:#504945;--acc:#83a598;--acc-fg:#282828;--bad:#fb4934;--ok:#b8bb26}
+:root[data-theme=monokai]{--bg:#272822;--panel:#1e1f1c;--panel2:#3e3d32;--fg:#f8f8f2;--mute:#a59f85;--line:#49483e;--acc:#66d9ef;--acc-fg:#272822;--bad:#f92672;--ok:#a6e22e}
+:root[data-theme=onedark]{--bg:#282c34;--panel:#21252b;--panel2:#2c313a;--fg:#abb2bf;--mute:#8a919e;--line:#3e4451;--acc:#61afef;--acc-fg:#282c34;--bad:#e06c75;--ok:#98c379}
+:root[data-theme=tokyonight]{--bg:#1a1b26;--panel:#16161e;--panel2:#24283b;--fg:#c0caf5;--mute:#8d96bf;--line:#2f334d;--acc:#7aa2f7;--acc-fg:#1a1b26;--bad:#f7768e;--ok:#9ece6a}
+:root[data-theme=catppuccin]{--bg:#1e1e2e;--panel:#181825;--panel2:#313244;--fg:#cdd6f4;--mute:#a6adc8;--line:#45475a;--acc:#89b4fa;--acc-fg:#1e1e2e;--bad:#f38ba8;--ok:#a6e3a1}
+:root[data-theme=rosepine]{--bg:#191724;--panel:#1f1d2e;--panel2:#26233a;--fg:#e0def4;--mute:#908caa;--line:#403d52;--acc:#9ccfd8;--acc-fg:#191724;--bad:#eb6f92;--ok:#8fd6a8}
+:root[data-theme=github]{--bg:#0d1117;--panel:#161b22;--panel2:#21262d;--fg:#c9d1d9;--mute:#8b949e;--line:#30363d;--acc:#58a6ff;--acc-fg:#ffffff;--bad:#f85149;--ok:#3fb950}
 *{box-sizing:border-box}
 html,body{margin:0}
 body{width:420px;max-width:100%;min-height:520px;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:12px}
@@ -105,7 +115,7 @@ body.tab .filters{grid-template-columns:repeat(4,1fr)}
   <div id="visitRow" class="row" style="margin-bottom:8px" hidden><span class="mute">Summary for visit:</span><select id="visit" style="width:auto;flex:1"></select></div>
   <div id="list"></div>
   <div id="prefs" hidden>
-<div class="row" style="margin-top:6px"><label class="mute" for="theme">Moodle theme (dark mode for the LMS)</label><select id="theme" style="width:auto"><option value="off">Off</option><option value="dark">Dark</option><option value="dim">Dim (softer)</option><option value="cyberpunk">Cyberpunk</option><option value="synthwave">Synthwave</option><option value="matrix">Matrix</option><option value="midnight">Midnight</option><option value="auto">Auto (follow my device)</option></select></div>
+<div class="row" style="margin-top:6px"><label class="mute" for="theme">Moodle theme (dark mode for the LMS)</label><select id="theme" style="width:auto"><option value="off">Off</option><option value="dark">Dark</option><option value="dim">Dim (softer)</option><option value="cyberpunk">Cyberpunk</option><option value="synthwave">Synthwave</option><option value="matrix">Matrix</option><option value="midnight">Midnight</option><option value="dracula">Dracula</option><option value="nord">Nord</option><option value="solarized">Solarized Dark</option><option value="gruvbox">Gruvbox</option><option value="monokai">Monokai</option><option value="onedark">One Dark</option><option value="tokyonight">Tokyo Night</option><option value="catppuccin">Catppuccin Mocha</option><option value="rosepine">Rosé Pine</option><option value="github">GitHub Dark</option><option value="auto">Auto (follow my device)</option></select></div>
 <div class="row" style="margin-top:6px"><label class="mute" for="layout">Moodle layout</label><select id="layout" style="width:auto"><option value="normal">Normal (Moodle's own)</option><option value="cozy">Less compact</option><option value="compact">Compact</option><option value="tight">Extra compact</option></select></div>
 <div class="card" style="margin-top:10px"><div style="font-weight:600">Moodle page features (turn on or off)</div><div id="feats" style="display:grid;gap:6px;margin-top:8px"></div></div>
   </div>

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LMS Slop (standalone)
 // @namespace    https://github.com/OMAR6972/lms-guardian
-// @version      0.11.4
+// @version      0.12.0
 // @description  Ain Shams Engineering Moodle: themes, compact layout, phone fixes, not-submitted deadlines, download all files, GPA calculator. Everything stays in your browser.
 // @match        https://lms.eng.asu.edu.eg/*
 // @match        https://eng.asu.edu.eg/*

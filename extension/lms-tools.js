@@ -33,7 +33,22 @@
   function assignText(info) {
     if (!info || info.done || (!info.left && !info.due)) return null;
     const late = /overdue|late/i.test(info.left || "");
-    return { late, txt: info.left ? (late ? info.left.replace(/^assignment is /i, "").replace(/by:\s*/i, "by ") : info.left + " left") : "due " + info.due };
+    const left = info.left ? info.left.replace(/\s*remaining\s*$/i, "") : ""; // Moodle says "3 days 7 hours remaining"
+    return { late, txt: info.left ? (late ? info.left.replace(/^assignment is /i, "").replace(/by:\s*/i, "by ") : left + " left") : "due " + info.due };
+  }
+  // Folder files keep their sub-folders: ".../mod_folder/content/0/Week 1/Lab/x.pdf" -> "Week 1/Lab/"
+  function folderSubPath(u) {
+    try { const m = /\/mod_folder\/content\/\d+\/(.+)\/[^/]+$/.exec(new URL(u).pathname); return m ? m[1].split("/").map((x) => safeName(decodeURIComponent(x))).join("/") + "/" : ""; } catch (e) { return ""; }
+  }
+  // Where a file goes inside the zip. mode: "all" (whole subject), "section" (one section), "folder" (one folder).
+  // Moodle folders keep their own name and inner layout and sit at the top of a subject zip (not inside their section);
+  // loose files go in a folder per section; an assignment's attached files go in a folder named after the assignment.
+  function zipPath(mode, it, f) {
+    const file = (f.sub || "") + safeName(f.name);
+    if (mode === "folder") return file;
+    if (it.kind === "folder") return it.name + "/" + file;
+    const inSec = it.kind === "assign" ? it.name + "/" + file : file;
+    return mode === "all" ? it.sec + "/" + inSec : inSec;
   }
   function nameFromUrl(u) { try { const p = new URL(u).pathname.split("/").filter(Boolean); return decodeURIComponent(p[p.length - 1] || "file"); } catch (e) { return "file"; } }
   // Features people can switch off in Settings (all on unless switched off). Saved as chrome.storage "lmsFeatures": {key: false}.
@@ -50,7 +65,7 @@
   const DEFAULT_LAYOUT = "compact";
   const layoutOf = (v) => (LAYOUTS.some(([k]) => k === v) ? v : DEFAULT_LAYOUT);
   const offList = (f) => FEATURES.map(([k]) => k).filter((k) => f && f[k] === false);
-  if (typeof module !== "undefined") { module.exports = { timeLeft, cmidOf, safeName, nameFromDisposition, nameFromUrl, FEATURES, LAYOUTS, DEFAULT_LAYOUT, layoutOf, offList }; }
+  if (typeof module !== "undefined") { module.exports = { timeLeft, cmidOf, safeName, nameFromDisposition, nameFromUrl, folderSubPath, zipPath, assignText, FEATURES, LAYOUTS, DEFAULT_LAYOUT, layoutOf, offList }; }
   if (typeof window !== "undefined") window.LMSG_TOOLS = { timeLeft, cmidOf, safeName, assignInfo, assignText, FEATURES, LAYOUTS, DEFAULT_LAYOUT, layoutOf };
   if (typeof document === "undefined" || typeof chrome === "undefined" || !chrome.storage) return;
   if (window.top !== window) return;
@@ -254,15 +269,30 @@
     const r = await fetch(url, { credentials: "same-origin" }); if (!r.ok) return [];
     const doc = new DOMParser().parseFromString(await r.text(), "text/html");
     const links = [...new Set([...doc.querySelectorAll('a[href*="pluginfile.php"]')].map((a) => new URL(a.getAttribute("href"), r.url).href))];
+    const out = []; for (const l of links) { try { const f = await oneFile(l); f.sub = folderSubPath(l); out.push(f); } catch (e) {} } return out;
+  }
+  // Files the teacher attached to an assignment (its description and "additional files"), not your own submission or feedback.
+  async function assignFiles(url) {
+    const r = await fetch(url, { credentials: "same-origin" }); if (!r.ok) return [];
+    const doc = new DOMParser().parseFromString(await r.text(), "text/html");
+    const links = [...new Set([...doc.querySelectorAll('a[href*="pluginfile.php"], img[src*="pluginfile.php"]')]
+      .map((a) => new URL(a.getAttribute("href") || a.getAttribute("src"), r.url).href)
+      .filter((u) => /\/mod_assign\/(introattachment|intro)\//.test(u)))];
     const out = []; for (const l of links) { try { out.push(await oneFile(l)); } catch (e) {} } return out;
   }
   // Files under `root` (the whole page, one section, or one folder's card) -> [{url, folder, sec}]
   function collect(root) {
-    const list = root.matches && root.matches("li.activity") ? [root] : [...root.querySelectorAll("li.activity.modtype_resource, li.activity.modtype_folder")];
+    const list = root.matches && root.matches("li.activity") ? [root] : [...root.querySelectorAll("li.activity.modtype_resource, li.activity.modtype_folder, li.activity.modtype_assign")];
     return list.map((li) => {
       const a = li.querySelector("a.aalink, a[href*='/mod/']"); if (!a) return null;
-      return { url: a.href, folder: li.classList.contains("modtype_folder"), sec: sectionName(li.closest("li.section, .course-section")) };
+      const kind = li.classList.contains("modtype_folder") ? "folder" : li.classList.contains("modtype_assign") ? "assign" : "resource";
+      return { url: a.href, kind, name: activityName(li, a), sec: sectionName(li.closest("li.section, .course-section")) };
     }).filter(Boolean);
+  }
+  function activityName(li, a) { // the visible name, without Moodle's hidden " Folder" / " Assignment" label
+    const el = (li.querySelector(".instancename, .activityname") || a).cloneNode(true);
+    el.querySelectorAll(".accesshide, .sr-only, .lmsg-dl, .lmsg-badge").forEach((x) => x.remove());
+    return safeName(el.textContent);
   }
   function sectionName(sec) {
     const h = sec && sec.querySelector(".sectionname, .course-section-header h3, h3");
@@ -270,8 +300,8 @@
     return safeName((sec && sec.getAttribute("data-sectionname")) || txt || "Section");
   }
   const subject = () => safeName((document.querySelector(".page-header-headings h1, h1") || {}).textContent || "subject");
-  // Download `items` into one zip. bySection: keep a folder per section (the "all" button); otherwise files sit at the top of the zip.
-  async function zipItems(btn, items, zipName, label, bySection) {
+  // Download `items` into one zip, laid out by zipPath (mode "all", "section" or "folder").
+  async function zipItems(btn, items, zipName, label, mode) {
     if (typeof JSZip === "undefined") { btn.textContent = "Zip library missing"; return; }
     if (btn.disabled) return;
     if (!items.length) { btn.textContent = "No files found"; setTimeout(() => { btn.textContent = label; }, 2500); return; }
@@ -280,11 +310,11 @@
     for (const it of items) {
       btn.textContent = `Downloading ${++n}/${items.length}…`;
       try {
-        const files = it.folder ? await folderFiles(it.url) : await fetchFile(it.url);
+        const files = it.kind === "folder" ? await folderFiles(it.url) : it.kind === "assign" ? await assignFiles(it.url) : await fetchFile(it.url);
         for (const f of files) {
-          const dir = bySection ? it.sec + "/" : "";
-          let p = dir + safeName(f.name), k = 1;
-          while (used.has(p)) p = dir + (k++) + "_" + safeName(f.name);
+          const want = zipPath(mode, it, f), cut = want.lastIndexOf("/") + 1;
+          let p = want, k = 1;
+          while (used.has(p)) p = want.slice(0, cut) + (k++) + "_" + want.slice(cut);
           used.add(p); zip.file(p, f.blob); count++;
         }
       } catch (e) { fail++; }
@@ -304,7 +334,7 @@
   function addZipButton() {
     if (document.getElementById("lmsg-zip")) return;
     const label = "⬇ Download all files (zip)";
-    const b = makeBtn("", label, (btn) => zipItems(btn, collect(document), subject(), label, true)); b.id = "lmsg-zip";
+    const b = makeBtn("", label, (btn) => zipItems(btn, collect(document), subject(), label, "all")); b.id = "lmsg-zip";
     const host = document.querySelector("#region-main, [role=main]") || document.body;
     host.insertBefore(b, host.firstChild);
   }
@@ -314,7 +344,7 @@
       if (sec.querySelector(":scope .lmsg-dl-sec") || (sec.parentElement && sec.parentElement.closest("li.section, .course-section"))) return;
       const n = collect(sec).length; if (!n) return;
       const name = sectionName(sec), label = `⬇ Download this section (${n})`;
-      const b = makeBtn("lmsg-dl lmsg-dl-sec", label, (btn) => zipItems(btn, collect(sec), subject() + " - " + name, label, false));
+      const b = makeBtn("lmsg-dl lmsg-dl-sec", label, (btn) => zipItems(btn, collect(sec), subject() + " - " + name, label, "section"));
       b.title = `Download every file in “${name}” as one zip`;
       const title = sec.querySelector(".course-section-header .sectionname, .sectionname, .course-section-header h3, h3");
       if (title) title.appendChild(b); // inside the title, so it sits on the same line
@@ -326,8 +356,8 @@
     document.querySelectorAll("li.activity.modtype_folder").forEach((li) => {
       if (li.querySelector(".lmsg-dl-fold")) return;
       const a = li.querySelector("a.aalink, a[href*='/mod/folder/']"); if (!a) return;
-      const name = safeName((li.querySelector(".instancename, .activityname") || a).textContent.replace(/\s*Folder\s*$/i, "")), label = "⬇ Download folder";
-      const b = makeBtn("lmsg-dl lmsg-dl-fold", label, (btn) => zipItems(btn, collect(li), subject() + " - " + name, label, false));
+      const name = activityName(li, a), label = "⬇ Download folder";
+      const b = makeBtn("lmsg-dl lmsg-dl-fold", label, (btn) => zipItems(btn, collect(li), subject() + " - " + name, label, "folder"));
       const anchor = li.querySelector(".activityname, .instancename, a.aalink") || a;
       (anchor.parentNode || li).insertBefore(b, anchor.nextSibling);
     });

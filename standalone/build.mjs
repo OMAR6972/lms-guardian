@@ -1,4 +1,4 @@
-// Builds the standalone SlopLMS from the shared extension code:
+// Builds the standalone LMS Slop from the shared extension code:
 //   dist/chromium/  (Chrome, Edge, Brave, Opera: Load unpacked)      dist/firefox/ (Firefox desktop + Android, MV2)
 //   dist/lms-guardian.user.js (Violentmonkey/Tampermonkey: Firefox Android and anywhere else)
 // Run: node standalone/build.mjs
@@ -46,7 +46,7 @@ const shim = `
 const lmsPart = ["lms-theme.js"].map(body).join("\n") + "\n  ready(() => {\n" + ["jszip.min.js", "gpa.js", "gpa-ui.js", "lms-tools.js", "sa-panel.js"].map(body).join("\n;\n") + "\n  });\n";
 const sisPart = "  ready(() => {\n" + ["sis-parse.js", "gpa.js", "gpa-ui.js", "sa-sis.js"].map(body).join("\n;\n") + "\n  });\n";
 const header = `// ==UserScript==
-// @name         SlopLMS (standalone)
+// @name         LMS Slop (standalone)
 // @namespace    https://github.com/OMAR6972/lms-guardian
 // @version      ${version}
 // @description  Ain Shams Engineering Moodle: themes, compact layout, phone fixes, not-submitted deadlines, download all files, GPA calculator. Everything stays in your browser.

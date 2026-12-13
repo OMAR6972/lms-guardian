@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LMS Slop (standalone)
 // @namespace    https://github.com/OMAR6972/lms-guardian
-// @version      0.13.1
+// @version      0.13.2
 // @description  Ain Shams Engineering Moodle: themes, compact layout, phone fixes, not-submitted deadlines, download all files, GPA calculator. Everything stays in your browser.
 // @match        https://lms.eng.asu.edu.eg/*
 // @match        https://eng.asu.edu.eg/*
@@ -552,7 +552,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   .lmsg-dl:hover{background:#2f80d6;color:#fff}
   #lmsg-pickbtn{margin:6px 0 6px 8px;padding:6px 12px;border-radius:6px;border:1px solid #2f80d6;background:transparent;color:#2f80d6;font:600 14px system-ui,sans-serif;cursor:pointer}
   #lmsg-pickbtn:hover{background:#2f80d6;color:#fff}
-  .lmsg-pick{display:none;position:relative;width:24px;height:24px;min-width:24px;padding:0;margin:0 10px 0 0;vertical-align:middle;border:2px solid #2f80d6;border-radius:6px;background:rgba(255,255,255,.15);cursor:pointer;flex:none}
+  .lmsg-pick{display:none;position:relative;z-index:50;width:24px;height:24px;min-width:24px;padding:0;margin:0 10px 0 0;vertical-align:middle;border:2px solid #2f80d6;border-radius:6px;background:rgba(255,255,255,.15);cursor:pointer;flex:none}
   .lmsg-pick[aria-checked=true]{background:#2f80d6}
   .lmsg-pick[aria-checked=true]:after{content:"";position:absolute;left:6px;top:1px;width:6px;height:12px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg)}
   html.lmsg-picking .lmsg-pick{display:inline-block}
@@ -809,13 +809,26 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     bar.querySelector(".cnt").textContent = picked.length ? `${picked.length} section${picked.length > 1 ? "s" : ""} · ${files} item${files > 1 ? "s" : ""}` : "Tick the sections you want";
     go.disabled = !picked.length; go.textContent = "⬇ Download selected"; go.dataset.label = go.textContent;
   }
+  // The tick boxes sit inside Moodle's section titles, which collapse the section (or sit under other clickable layers) and can swallow clicks.
+  // So catch the click by position before the page sees it, then toggle the box ourselves.
+  const pickAt = (e) => {
+    if (!document.documentElement.classList.contains("lmsg-picking")) return null;
+    const t = e.target && e.target.closest ? e.target.closest(".lmsg-pick") : null; if (t) return t;
+    if (!e.clientX && !e.clientY) return null;
+    return [...document.querySelectorAll(".lmsg-pick")].find((b) => { const r = b.getBoundingClientRect(); return r.width && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; }) || null;
+  };
+  ["pointerdown", "mousedown", "pointerup", "mouseup", "touchstart", "touchend", "dblclick", "click"].forEach((ev) => window.addEventListener(ev, (e) => {
+    const b = pickAt(e); if (!b) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    if (ev === "click") { b.setAttribute("aria-checked", b.getAttribute("aria-checked") === "true" ? "false" : "true"); refreshPickBar(); }
+  }, true));
   function startPicking() {
     const all = topSections(); if (!all.length) return;
     all.forEach((sec) => {
       if (sec.querySelector(":scope .lmsg-pick")) return;
-      const c = makeBtn("lmsg-pick", "", (b) => { b.setAttribute("aria-checked", b.getAttribute("aria-checked") === "true" ? "false" : "true"); refreshPickBar(); });
+      const c = makeBtn("lmsg-pick", "", () => {});
       c.title = "Include this section"; c.setAttribute("role", "checkbox"); c.setAttribute("aria-checked", "false");
-      ["mousedown", "mouseup", "pointerdown", "pointerup", "touchstart", "dblclick"].forEach((ev) => c.addEventListener(ev, (e) => e.stopPropagation()));
+
       const title = sec.querySelector(".course-section-header .sectionname, .sectionname, .course-section-header h3, h3");
       if (title) title.insertBefore(c, title.firstChild); else sec.insertBefore(c, sec.firstChild);
     });

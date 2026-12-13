@@ -25,6 +25,7 @@ chrome.storage.local.get("lmsTheme", (v) => {
 const FEATURES = [
   ["zipAll", "“Download all files” button on a subject"],
   ["zipSection", "Download button on each section (e.g. only Tutorials)"],
+  ["zipPick", "“Pick sections” button (tick several sections, download them as one zip)"],
   ["zipFolder", "Download button on each folder"],
   ["badges", "“Not submitted · time left” badges on assignments"],
   ["strip", "“Still not submitted” bar at the top of a subject"],

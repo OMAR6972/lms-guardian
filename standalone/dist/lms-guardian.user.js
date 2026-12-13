@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LMS Slop (standalone)
 // @namespace    https://github.com/OMAR6972/lms-guardian
-// @version      0.12.0
+// @version      0.13.0
 // @description  Ain Shams Engineering Moodle: themes, compact layout, phone fixes, not-submitted deadlines, download all files, GPA calculator. Everything stays in your browser.
 // @match        https://lms.eng.asu.edu.eg/*
 // @match        https://eng.asu.edu.eg/*
@@ -476,6 +476,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   const FEATURES = [
     ["zipAll", "“Download all files” button on a subject"],
     ["zipSection", "Download button on each section (e.g. only Tutorials)"],
+    ["zipPick", "“Pick sections” button (tick several sections, download them as one zip)"],
     ["zipFolder", "Download button on each folder"],
     ["badges", "“Not submitted · time left” badges on assignments"],
     ["strip", "“Still not submitted” bar at the top of a subject"],
@@ -539,7 +540,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   ${T} .secondary-navigation{margin-bottom:.2rem!important}
   ${T} .secondary-navigation .nav-link{padding-top:.3rem!important;padding-bottom:.3rem!important}
   /* switched-off features */
-  html[data-lmsg-off~=zipAll] #lmsg-zip,html[data-lmsg-off~=zipSection] .lmsg-dl-sec,html[data-lmsg-off~=zipFolder] .lmsg-dl-fold,
+  html[data-lmsg-off~=zipAll] #lmsg-zip,html[data-lmsg-off~=zipSection] .lmsg-dl-sec,html[data-lmsg-off~=zipPick] #lmsg-pickbtn,html[data-lmsg-off~=zipPick] #lmsg-pickbar,html[data-lmsg-off~=zipPick] .lmsg-pick,html[data-lmsg-off~=zipFolder] .lmsg-dl-fold,
   html[data-lmsg-off~=badges] .lmsg-badge,html[data-lmsg-off~=strip] #lmsg-strip{display:none!important}
   .lmsg-badge{display:inline-block;margin:2px 0 2px 8px;padding:1px 8px;border-radius:10px;font:600 12px/18px system-ui,sans-serif;background:#fff3cd;color:#664d03;border:1px solid #e6c65c;white-space:nowrap}
   .lmsg-badge.urgent{background:#ffe0e0;color:#8a1c1c;border-color:#e08a8a}
@@ -549,6 +550,16 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   #lmsg-zip{margin:6px 0;padding:6px 12px;border-radius:6px;border:1px solid #2f80d6;background:#2f80d6;color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer}
   .lmsg-dl{text-shadow:none;letter-spacing:normal;text-transform:none;margin:2px 0 2px 8px;padding:1px 9px;border-radius:6px;border:1px solid #2f80d6;background:transparent;color:#2f80d6;font:600 12px/20px system-ui,sans-serif;cursor:pointer;white-space:nowrap;vertical-align:middle}
   .lmsg-dl:hover{background:#2f80d6;color:#fff}
+  #lmsg-pickbtn{margin:6px 0 6px 8px;padding:6px 12px;border-radius:6px;border:1px solid #2f80d6;background:transparent;color:#2f80d6;font:600 14px system-ui,sans-serif;cursor:pointer}
+  #lmsg-pickbtn:hover{background:#2f80d6;color:#fff}
+  .lmsg-pick{display:none;width:18px;height:18px;margin:0 8px 0 0;vertical-align:middle;accent-color:#2f80d6;cursor:pointer}
+  html.lmsg-picking .lmsg-pick{display:inline-block}
+  html.lmsg-picking .lmsg-sec-on{outline:2px solid #2f80d6;outline-offset:2px;border-radius:6px}
+  #lmsg-pickbar{display:none;position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483000;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 24px);padding:10px 14px;border-radius:12px;background:#1f2226;color:#f4f3ee;box-shadow:0 6px 24px rgba(0,0,0,.35);font:600 14px system-ui,sans-serif}
+  html.lmsg-picking #lmsg-pickbar{display:flex}
+  #lmsg-pickbar button{padding:6px 12px;border-radius:8px;border:1px solid #f4f3ee;background:transparent;color:#f4f3ee;font:600 13px system-ui,sans-serif;cursor:pointer}
+  #lmsg-pickbar button.go{background:#f4f3ee;color:#1f2226}
+  #lmsg-pickbar button[disabled]{opacity:.5;cursor:not-allowed}
   #lmsg-zip[disabled],.lmsg-dl[disabled]{opacity:.7;cursor:progress}`;
   const st = document.createElement("style"); st.id = "lmsg-tools-css"; st.textContent = CSS;
   (document.head || document.documentElement).appendChild(st);
@@ -783,7 +794,55 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       (anchor.parentNode || li).insertBefore(b, anchor.nextSibling);
     });
   }
+  // Pick several sections (tick boxes), then download them together as one zip (laid out like “Download all files”).
+  const topSections = () => [...document.querySelectorAll("li.section, .course-section")].filter((sec) => !(sec.parentElement && sec.parentElement.closest("li.section, .course-section")) && collect(sec).length);
+  function pickedSections() { return topSections().filter((sec) => { const c = sec.querySelector(":scope .lmsg-pick"); return c && c.checked; }); }
+  function stopPicking() { document.documentElement.classList.remove("lmsg-picking"); document.querySelectorAll(".lmsg-sec-on").forEach((x) => x.classList.remove("lmsg-sec-on")); }
+  function refreshPickBar() {
+    const bar = document.getElementById("lmsg-pickbar"); if (!bar) return;
+    const picked = pickedSections(), all = topSections();
+    all.forEach((sec) => { const c = sec.querySelector(":scope .lmsg-pick"); sec.classList.toggle("lmsg-sec-on", !!(c && c.checked)); });
+    const files = picked.reduce((n, sec) => n + collect(sec).length, 0);
+    const go = bar.querySelector(".go"); if (go.disabled && go.dataset.busy) return;
+    bar.querySelector(".cnt").textContent = picked.length ? `${picked.length} section${picked.length > 1 ? "s" : ""} · ${files} item${files > 1 ? "s" : ""}` : "Tick the sections you want";
+    go.disabled = !picked.length; go.textContent = "⬇ Download selected"; go.dataset.label = go.textContent;
+  }
+  function startPicking() {
+    const all = topSections(); if (!all.length) return;
+    all.forEach((sec) => {
+      if (sec.querySelector(":scope .lmsg-pick")) return;
+      const c = document.createElement("input"); c.type = "checkbox"; c.className = "lmsg-pick"; c.title = "Include this section";
+      c.onclick = (e) => { e.stopPropagation(); refreshPickBar(); };
+      const title = sec.querySelector(".course-section-header .sectionname, .sectionname, .course-section-header h3, h3");
+      if (title) title.insertBefore(c, title.firstChild); else sec.insertBefore(c, sec.firstChild);
+    });
+    let bar = document.getElementById("lmsg-pickbar");
+    if (!bar) {
+      bar = document.createElement("div"); bar.id = "lmsg-pickbar";
+      const cnt = document.createElement("span"); cnt.className = "cnt";
+      const setAll = (v) => () => { topSections().forEach((sec) => { const c = sec.querySelector(":scope .lmsg-pick"); if (c) c.checked = v; }); refreshPickBar(); };
+      const go = makeBtn("go", "⬇ Download selected", async (btn) => {
+        const picked = pickedSections(); if (!picked.length) return;
+        const items = picked.flatMap((sec) => collect(sec)), names = picked.map((sec) => sectionName(sec));
+        const zipName = subject() + " - " + (names.length <= 3 ? names.join(" + ") : names.length + " sections");
+        btn.dataset.busy = "1"; const label = btn.textContent;
+        await zipItems(btn, items, zipName.slice(0, 120), label, "all");
+        delete btn.dataset.busy; refreshPickBar();
+      });
+      bar.append(cnt, makeBtn("", "Select all", setAll(true)), makeBtn("", "Clear", setAll(false)), go, makeBtn("", "✕ Done", () => stopPicking()));
+      document.body.appendChild(bar);
+    }
+    document.documentElement.classList.add("lmsg-picking"); refreshPickBar();
+  }
+  function addPickButton() {
+    if (document.getElementById("lmsg-pickbtn")) return;
+    const z = document.getElementById("lmsg-zip"); if (!z) return;
+    const b = makeBtn("", "☑ Pick sections…", () => { if (document.documentElement.classList.contains("lmsg-picking")) stopPicking(); else startPicking(); });
+    b.id = "lmsg-pickbtn"; b.title = "Tick several sections and download them together as one zip";
+    z.insertAdjacentElement("afterend", b);
+  }
   addZipButton();
+  addPickButton();
   addSectionButtons();
   addFolderButtons();
   let badgesStarted = false;

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LMS Slop (standalone)
 // @namespace    https://github.com/OMAR6972/lms-guardian
-// @version      0.13.2
+// @version      0.13.3
 // @description  Ain Shams Engineering Moodle: themes, compact layout, phone fixes, not-submitted deadlines, download all files, GPA calculator. Everything stays in your browser.
 // @match        https://lms.eng.asu.edu.eg/*
 // @match        https://eng.asu.edu.eg/*
@@ -62,7 +62,7 @@
   function invertCss(a) {
     return `html{filter:invert(${a}) hue-rotate(180deg)!important;background:#fff!important}
 img,picture,video,canvas,iframe,embed,object,svg image,.userpicture,.icon.navicon,[style*="background-image"]{filter:invert(1) hue-rotate(180deg)!important}
-#lmsg-bell,#lmsg-frame,#lmsg-host{filter:invert(1) hue-rotate(180deg)!important}
+#lmsg-bell,#lmsg-frame,#lmsg-host,#lmsg-pickbar{filter:invert(1) hue-rotate(180deg)!important}
 img.icon,.icon img{filter:none!important}
 ::selection{background:#f2b705;color:#000}`;
   }
@@ -111,7 +111,10 @@ img.icon,.icon img{filter:invert(1) brightness(1.6)!important}
 ::selection{background:${p.hd};color:${p.bg}}
 .tox-edit-area__iframe{filter:invert(.92) hue-rotate(180deg)!important}
 #lmsg-zip{background:${p.btbg}!important;color:${p.bt}!important;border-color:${p.btbg}!important;${cut}}
-.lmsg-dl{background:transparent!important;border-color:${p.ac}!important;color:${p.ac}!important}.lmsg-dl:hover{background:${p.ac}!important;color:${p.bg}!important}
+.lmsg-dl,#lmsg-pickbtn{background:transparent!important;border-color:${p.ac}!important;color:${p.ac}!important}.lmsg-dl:hover,#lmsg-pickbtn:hover{background:${p.ac}!important;color:${p.bg}!important}
+.lmsg-pick{background:transparent!important;border-color:${p.ac}!important}.lmsg-pick[aria-checked=true]{background:${p.ac}!important}.lmsg-pick[aria-checked=true]:after{border-color:${p.bg}!important}
+html.lmsg-picking .lmsg-sec-on{outline-color:${p.ac}!important}
+#lmsg-pickbar{background:${p.pn}!important;color:${p.tx}!important;border:1px solid ${p.ac}!important;${cut}}#lmsg-pickbar button{background:transparent!important;color:${p.tx}!important;border-color:${p.ln}!important}#lmsg-pickbar button.go{background:${p.btbg}!important;color:${p.bt}!important;border-color:${p.btbg}!important}#lmsg-pickbar button[disabled]{opacity:.45}
 body,button,input,select,textarea{${font}}${p.a3 ? thirdCss(p) : ""}`;
   }
 
@@ -126,7 +129,8 @@ h3,h4,h5,h6,.h3,.h4,.h5,.sectionname,.sectionname a,.course-section-header h3,.c
 .card,.activity-item,.block{border-left:3px solid ${a}!important}
 .activity-item:hover,.card:hover,.courseindex .courseindex-item:hover{box-shadow:0 0 0 1px ${a}88,0 0 14px ${a}40!important}
 .sectionname a:not(.btn):not(.dropdown-item),.course-section-header h3 a:not(.btn):not(.dropdown-item),.courseindex .courseindex-section-title a:not(.btn):not(.dropdown-item),.courseindex .courseindex-item.pageitem{color:${a}!important}
-.lmsg-dl{border-color:${a}!important;color:${a}!important}.lmsg-dl:hover{background:${a}!important;color:${p.bg}!important}
+.lmsg-dl,#lmsg-pickbtn{border-color:${a}!important;color:${a}!important}.lmsg-dl:hover,#lmsg-pickbtn:hover{background:${a}!important;color:${p.bg}!important}
+.lmsg-pick{border-color:${a}!important}.lmsg-pick[aria-checked=true]{background:${a}!important}html.lmsg-picking .lmsg-sec-on{outline-color:${a}!important}#lmsg-pickbar{border-color:${a}!important;box-shadow:0 0 16px ${a}55!important}
 .nav-tabs .nav-link.active,.nav-tabs .nav-item.show .nav-link,.secondary-navigation .nav-link.active,.moremenu .nav-link.active{color:${a}!important;border-bottom:2px solid ${a}!important;text-shadow:0 0 6px ${a}88!important}
 .primary-navigation .nav-link.active,.navbar .nav-link.active{border-bottom:2px solid ${a}!important}
 .navbar,.primary-navigation,.fixed-top{border-bottom:1px solid ${a}!important;box-shadow:0 1px 12px ${a}33!important}

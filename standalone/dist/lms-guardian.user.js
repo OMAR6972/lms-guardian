@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LMS Slop (standalone)
 // @namespace    https://github.com/OMAR6972/lms-guardian
-// @version      0.13.4
+// @version      0.13.5
 // @description  Ain Shams Engineering Moodle: themes, compact layout, phone fixes, not-submitted deadlines, download all files, GPA calculator. Everything stays in your browser.
 // @match        https://lms.eng.asu.edu.eg/*
 // @match        https://eng.asu.edu.eg/*
@@ -816,6 +816,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   // Our buttons sit inside Moodle's section titles, and the whole title row acts as one big "collapse" button (or has layers over it),
   // so a click on them also collapsed the section or got lost. Catch the click by position before the page sees it and run the button ourselves.
   const ownBtnAt = (e) => {
+    // clicks on our own bar, panel or button, and on dialogs, are never hijacked (a section button may sit right behind them)
+    if (e.target && e.target.closest && e.target.closest("#lmsg-pickbar, #lmsg-host, #lmsg-bell, #lmsg-frame, [role=dialog], .modal")) return null;
     const t = e.target && e.target.closest ? e.target.closest(".lmsg-pick, .lmsg-dl-sec") : null;
     const ok = (b) => b && (!b.classList.contains("lmsg-pick") || document.documentElement.classList.contains("lmsg-picking")) && !b.disabled;
     if (t) return ok(t) ? t : null;

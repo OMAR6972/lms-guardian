@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LMS Slop (standalone)
 // @namespace    https://github.com/OMAR6972/lms-guardian
-// @version      0.13.3
+// @version      0.13.4
 // @description  Ain Shams Engineering Moodle: themes, compact layout, phone fixes, not-submitted deadlines, download all files, GPA calculator. Everything stays in your browser.
 // @match        https://lms.eng.asu.edu.eg/*
 // @match        https://eng.asu.edu.eg/*
@@ -766,7 +766,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
   function makeBtn(cls, label, onclick) {
     const b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = label;
-    b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); onclick(b); };
+    b._act = onclick; b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); onclick(b); };
     return b;
   }
   function addZipButton() {
@@ -813,24 +813,25 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     bar.querySelector(".cnt").textContent = picked.length ? `${picked.length} section${picked.length > 1 ? "s" : ""} · ${files} item${files > 1 ? "s" : ""}` : "Tick the sections you want";
     go.disabled = !picked.length; go.textContent = "⬇ Download selected"; go.dataset.label = go.textContent;
   }
-  // The tick boxes sit inside Moodle's section titles, which collapse the section (or sit under other clickable layers) and can swallow clicks.
-  // So catch the click by position before the page sees it, then toggle the box ourselves.
-  const pickAt = (e) => {
-    if (!document.documentElement.classList.contains("lmsg-picking")) return null;
-    const t = e.target && e.target.closest ? e.target.closest(".lmsg-pick") : null; if (t) return t;
+  // Our buttons sit inside Moodle's section titles, and the whole title row acts as one big "collapse" button (or has layers over it),
+  // so a click on them also collapsed the section or got lost. Catch the click by position before the page sees it and run the button ourselves.
+  const ownBtnAt = (e) => {
+    const t = e.target && e.target.closest ? e.target.closest(".lmsg-pick, .lmsg-dl-sec") : null;
+    const ok = (b) => b && (!b.classList.contains("lmsg-pick") || document.documentElement.classList.contains("lmsg-picking")) && !b.disabled;
+    if (t) return ok(t) ? t : null;
     if (!e.clientX && !e.clientY) return null;
-    return [...document.querySelectorAll(".lmsg-pick")].find((b) => { const r = b.getBoundingClientRect(); return r.width && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; }) || null;
+    return [...document.querySelectorAll(".lmsg-pick, .lmsg-dl-sec")].find((b) => { if (!ok(b)) return false; const r = b.getBoundingClientRect(); return r.width && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; }) || null;
   };
   ["pointerdown", "mousedown", "pointerup", "mouseup", "touchstart", "touchend", "dblclick", "click"].forEach((ev) => window.addEventListener(ev, (e) => {
-    const b = pickAt(e); if (!b) return;
+    const b = ownBtnAt(e); if (!b) return;
     e.stopImmediatePropagation(); e.preventDefault();
-    if (ev === "click") { b.setAttribute("aria-checked", b.getAttribute("aria-checked") === "true" ? "false" : "true"); refreshPickBar(); }
+    if (ev === "click" && b._act) b._act(b);
   }, true));
   function startPicking() {
     const all = topSections(); if (!all.length) return;
     all.forEach((sec) => {
       if (sec.querySelector(":scope .lmsg-pick")) return;
-      const c = makeBtn("lmsg-pick", "", () => {});
+      const c = makeBtn("lmsg-pick", "", (b) => { b.setAttribute("aria-checked", b.getAttribute("aria-checked") === "true" ? "false" : "true"); refreshPickBar(); });
       c.title = "Include this section"; c.setAttribute("role", "checkbox"); c.setAttribute("aria-checked", "false");
 
       const title = sec.querySelector(".course-section-header .sectionname, .sectionname, .course-section-header h3, h3");

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LMS Slop (standalone)
 // @namespace    https://github.com/OMAR6972/lms-guardian
-// @version      0.13.0
+// @version      0.13.1
 // @description  Ain Shams Engineering Moodle: themes, compact layout, phone fixes, not-submitted deadlines, download all files, GPA calculator. Everything stays in your browser.
 // @match        https://lms.eng.asu.edu.eg/*
 // @match        https://eng.asu.edu.eg/*
@@ -552,7 +552,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   .lmsg-dl:hover{background:#2f80d6;color:#fff}
   #lmsg-pickbtn{margin:6px 0 6px 8px;padding:6px 12px;border-radius:6px;border:1px solid #2f80d6;background:transparent;color:#2f80d6;font:600 14px system-ui,sans-serif;cursor:pointer}
   #lmsg-pickbtn:hover{background:#2f80d6;color:#fff}
-  .lmsg-pick{display:none;width:18px;height:18px;margin:0 8px 0 0;vertical-align:middle;accent-color:#2f80d6;cursor:pointer}
+  .lmsg-pick{display:none;position:relative;width:24px;height:24px;min-width:24px;padding:0;margin:0 10px 0 0;vertical-align:middle;border:2px solid #2f80d6;border-radius:6px;background:rgba(255,255,255,.15);cursor:pointer;flex:none}
+  .lmsg-pick[aria-checked=true]{background:#2f80d6}
+  .lmsg-pick[aria-checked=true]:after{content:"";position:absolute;left:6px;top:1px;width:6px;height:12px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg)}
   html.lmsg-picking .lmsg-pick{display:inline-block}
   html.lmsg-picking .lmsg-sec-on{outline:2px solid #2f80d6;outline-offset:2px;border-radius:6px}
   #lmsg-pickbar{display:none;position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483000;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 24px);padding:10px 14px;border-radius:12px;background:#1f2226;color:#f4f3ee;box-shadow:0 6px 24px rgba(0,0,0,.35);font:600 14px system-ui,sans-serif}
@@ -796,12 +798,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
   // Pick several sections (tick boxes), then download them together as one zip (laid out like “Download all files”).
   const topSections = () => [...document.querySelectorAll("li.section, .course-section")].filter((sec) => !(sec.parentElement && sec.parentElement.closest("li.section, .course-section")) && collect(sec).length);
-  function pickedSections() { return topSections().filter((sec) => { const c = sec.querySelector(":scope .lmsg-pick"); return c && c.checked; }); }
+  function pickedSections() { return topSections().filter((sec) => { const c = sec.querySelector(":scope .lmsg-pick"); return c && c.getAttribute("aria-checked") === "true"; }); }
   function stopPicking() { document.documentElement.classList.remove("lmsg-picking"); document.querySelectorAll(".lmsg-sec-on").forEach((x) => x.classList.remove("lmsg-sec-on")); }
   function refreshPickBar() {
     const bar = document.getElementById("lmsg-pickbar"); if (!bar) return;
     const picked = pickedSections(), all = topSections();
-    all.forEach((sec) => { const c = sec.querySelector(":scope .lmsg-pick"); sec.classList.toggle("lmsg-sec-on", !!(c && c.checked)); });
+    all.forEach((sec) => { const c = sec.querySelector(":scope .lmsg-pick"); sec.classList.toggle("lmsg-sec-on", !!(c && c.getAttribute("aria-checked") === "true")); });
     const files = picked.reduce((n, sec) => n + collect(sec).length, 0);
     const go = bar.querySelector(".go"); if (go.disabled && go.dataset.busy) return;
     bar.querySelector(".cnt").textContent = picked.length ? `${picked.length} section${picked.length > 1 ? "s" : ""} · ${files} item${files > 1 ? "s" : ""}` : "Tick the sections you want";
@@ -811,8 +813,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const all = topSections(); if (!all.length) return;
     all.forEach((sec) => {
       if (sec.querySelector(":scope .lmsg-pick")) return;
-      const c = document.createElement("input"); c.type = "checkbox"; c.className = "lmsg-pick"; c.title = "Include this section";
-      c.onclick = (e) => { e.stopPropagation(); refreshPickBar(); };
+      const c = makeBtn("lmsg-pick", "", (b) => { b.setAttribute("aria-checked", b.getAttribute("aria-checked") === "true" ? "false" : "true"); refreshPickBar(); });
+      c.title = "Include this section"; c.setAttribute("role", "checkbox"); c.setAttribute("aria-checked", "false");
+      ["mousedown", "mouseup", "pointerdown", "pointerup", "touchstart", "dblclick"].forEach((ev) => c.addEventListener(ev, (e) => e.stopPropagation()));
       const title = sec.querySelector(".course-section-header .sectionname, .sectionname, .course-section-header h3, h3");
       if (title) title.insertBefore(c, title.firstChild); else sec.insertBefore(c, sec.firstChild);
     });
@@ -820,7 +823,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     if (!bar) {
       bar = document.createElement("div"); bar.id = "lmsg-pickbar";
       const cnt = document.createElement("span"); cnt.className = "cnt";
-      const setAll = (v) => () => { topSections().forEach((sec) => { const c = sec.querySelector(":scope .lmsg-pick"); if (c) c.checked = v; }); refreshPickBar(); };
+      const setAll = (v) => () => { topSections().forEach((sec) => { const c = sec.querySelector(":scope .lmsg-pick"); if (c) c.setAttribute("aria-checked", v ? "true" : "false"); }); refreshPickBar(); };
       const go = makeBtn("go", "⬇ Download selected", async (btn) => {
         const picked = pickedSections(); if (!picked.length) return;
         const items = picked.flatMap((sec) => collect(sec)), names = picked.map((sec) => sectionName(sec));

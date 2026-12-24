@@ -17,7 +17,8 @@ class MoodleError(Exception):
 
 
 class Moodle:
-    def __init__(self, base, user, password, post=http_post):
+    def __init__(self, base, user, password, post=http_post, owner_token=""):
+        self.owner_token = owner_token
         self.base = base.rstrip("/")
         self._user = user
         self._password = password

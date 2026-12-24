@@ -219,6 +219,17 @@ def test_token_is_reused_and_refreshed(tmp_path):
     assert m2.logins == 1 and state(tmp_path)["token"] == "tok2"
 
 
+def test_owner_token_replaces_password(tmp_path):
+    """Microsoft-only sign-in: no password login, the owner supplies a token."""
+    tg = FakeTelegram()
+    run(tmp_path, FakeMoodle(), tg)  # saved token "tok"
+    m = FakeMoodle()
+    m.valid = "tok2"  # saved token is now rejected
+    m.owner_token = "tok2"
+    run(tmp_path, m, tg)
+    assert m.logins == 0 and state(tmp_path)["token"] == "tok2"
+
+
 def test_detects_changes_once(tmp_path):
     m, tg = FakeMoodle(), FakeTelegram()
     run(tmp_path, m, tg)

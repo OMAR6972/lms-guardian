@@ -11,12 +11,14 @@ DEFAULT_BASE = "https://lms.eng.asu.edu.eg"
 
 
 def main():
-    need = ["LMS_USER", "LMS_PASS", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "DATA_KEY"]
+    token = os.environ.get("LMS_TOKEN", "").strip()
+    need = ([] if token else ["LMS_USER", "LMS_PASS"]) + ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "DATA_KEY"]
     missing = [k for k in need if not os.environ.get(k)]
     if missing:
         print("missing secrets:", ", ".join(missing))
         return 1
-    m = Moodle(os.environ.get("LMS_BASE", DEFAULT_BASE), os.environ["LMS_USER"], os.environ["LMS_PASS"])
+    m = Moodle(os.environ.get("LMS_BASE", DEFAULT_BASE), os.environ.get("LMS_USER", ""), os.environ.get("LMS_PASS", ""),
+               owner_token=token)
     tg = Telegram(os.environ["TELEGRAM_BOT_TOKEN"], os.environ["TELEGRAM_CHAT_ID"])
     try:
         eng = Engine(m, tg, key=os.environ["DATA_KEY"], dc=Discord(), selftest=os.environ.get("LMS_SELFTEST", ""))

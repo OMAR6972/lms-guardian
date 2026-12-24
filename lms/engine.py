@@ -788,6 +788,12 @@ class Engine:
                 return self.refresh_courses()
             except LoginError:
                 self.log("saved token rejected; logging in again")
+        owner_token = getattr(self.m, "owner_token", "")
+        if owner_token:  # Microsoft-only sign-in: a password can't get a token, so the owner supplies one
+            self.m.token = owner_token
+            self.refresh_courses()
+            self.st["token"] = owner_token
+            return
         self.m.login()
         self.st["token"] = self.m.token
         self.refresh_courses()
